@@ -1,0 +1,20 @@
+# Rust
+/engine/target/
+
+# .NET
+desktop/**/bin/
+desktop/**/obj/
+*.user
+.vs/
+*.DotSettings.user
+
+# Local runtime artifacts
+*.db
+*.db-wal
+*.db-shm
+logs/
+TestResults/
+
+# OS
+Thumbs.db
+.DS_Store

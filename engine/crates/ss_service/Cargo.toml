@@ -1,0 +1,34 @@
+[package]
+name = "ss_service"
+description = "SecretShadow engine Windows service host and IPC command handler"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "ss_service"
+path = "src/lib.rs"
+
+[[bin]]
+name = "secretshadow-engine"
+path = "src/main.rs"
+
+[dependencies]
+ss_core.workspace = true
+ss_db.workspace = true
+ss_ipc.workspace = true
+
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tokio.workspace = true
+chrono.workspace = true
+windows-service.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+uuid.workspace = true
+tokio.workspace = true

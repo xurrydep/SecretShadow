@@ -1,0 +1,54 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/ss_core",
+    "crates/ss_db",
+    "crates/ss_ipc",
+    "crates/ss_service",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "Proprietary"
+authors = ["SecretShadow"]
+rust-version = "1.85"
+
+[workspace.dependencies]
+ss_core = { path = "crates/ss_core" }
+ss_db = { path = "crates/ss_db" }
+ss_ipc = { path = "crates/ss_ipc" }
+
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+tracing-appender = "0.2"
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1", features = ["v4"] }
+tokio = { version = "1", features = [
+    "rt-multi-thread",
+    "net",
+    "io-util",
+    "sync",
+    "time",
+    "macros",
+    "signal",
+] }
+rusqlite = { version = "0.44", features = ["bundled"] }
+windows-service = "0.8"
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+] }
+tempfile = "3"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+panic = "abort"

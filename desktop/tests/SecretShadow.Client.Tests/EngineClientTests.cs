@@ -1,0 +1,308 @@
+using System.Text.Json;
+using SecretShadow.Contracts;
+
+namespace SecretShadow.Client.Tests;
+
+public class EngineClientTests
+{
+    private static readonly TimeSpan TestTimeout = TimeSpan.FromSeconds(5);
+
+    private static string RequestId(string line)
+    {
+        using var doc = JsonDocument.Parse(line);
+        return doc.RootElement.GetProperty("id").GetString() ?? throw new InvalidOperationException("missing id");
+    }
+
+    private static string RequestCommand(string line)
+    {
+        using var doc = JsonDocument.Parse(line);
+        return doc.RootElement.GetProperty("command").GetString() ?? "";
+    }
+
+    [Fact]
+    public async Task PingAsync_sends_protocol_version_and_parses_result()
+    {
+        string? seenCommand = null;
+        int seenVersion = 0;
+        await using var server = new FakePipeServer(async (conn, line) =>
+        {
+            using var doc = JsonDocument.Parse(line);
+            seenCommand = doc.RootElement.GetProperty("command").GetString();
+            seenVersion = doc.RootElement.GetProperty("v").GetInt32();
+            var id = doc.RootElement.GetProperty("id").GetString();
+            Assert.False(string.IsNullOrEmpty(id));
+            await conn.SendAsync(new
+            {
+                v = 1,
+                id,
+                ok = true,
+                payload = new
+                {
+                    pong = true,
+                    engineVersion = "0.1.0",
+                    protocolVersion = 1,
+                    serverTime = "2026-12-30T10:00:00.000Z",
+                    clientPid = 4321,
+                    connectionId = 7,
+                },
+            });
+        });
+
+        await using var client = new EngineClient(server.FullPipeName);
+        await client.ConnectAsync(TestTimeout);
+        Assert.True(client.IsConnected);
+
+        var result = await client.PingAsync().WaitAsync(TestTimeout);
+        Assert.True(result.Pong);
+        Assert.Equal("0.1.0", result.EngineVersion);
+        Assert.Equal(1, result.ProtocolVersion);
+        Assert.Equal("2026-12-30T10:00:00.000Z", result.ServerTime);
+        Assert.Equal(4321, result.ClientPid);
+        Assert.Equal(7, result.ConnectionId);
+        Assert.Equal("ping", seenCommand);
+        Assert.Equal(1, seenVersion);
+    }
+
+    [Fact]
+    public async Task GetStatus_and_ListEvents_deserialize_rust_shaped_json()
+    {
+        await using var server = new FakePipeServer(async (conn, line) =>
+        {
+            var id = RequestId(line);
+            var command = RequestCommand(line);
+            if (command == "get_status")
+            {
+                await conn.SendRawAsync("""
+                    {"v":1,"id":"__ID__","ok":true,"payload":{"state":"running","engineVersion":"0.1.0","protocolVersion":1,"startedAt":"2026-12-30T10:00:00.000Z","uptimeSecs":42,"mode":"service","database":{"schemaVersion":1,"latestSchemaVersion":1,"eventCount":3,"sizeBytes":24576},"ipc":{"pipeName":"\\\\.\\pipe\\SecretShadow.Engine","activeConnections":1,"totalConnections":2},"client":{"pid":1111,"elevated":false}}}
+                    """.Replace("__ID__", id, StringComparison.Ordinal));
+                return;
+            }
+
+            if (command == "list_events")
+            {
+                using var doc = JsonDocument.Parse(line);
+                var payload = doc.RootElement.GetProperty("payload");
+                Assert.Equal(10, payload.GetProperty("limit").GetInt32());
+                Assert.Equal("high", payload.GetProperty("minSeverity").GetString());
+                Assert.False(payload.TryGetProperty("offset", out _)); // null members are omitted
+                await conn.SendRawAsync("""
+                    {"v":1,"id":"__ID__","ok":true,"payload":{"total":1,"limit":10,"offset":0,"items":[{"id":5,"occurredAt":"2026-12-30T10:00:01.000Z","category":"engine","severity":"high","source":"ss_service","summary":"Engine started","details":{"mode":"service","pipeName":"\\\\.\\pipe\\SecretShadow.Engine"}}]}}
+                    """.Replace("__ID__", id, StringComparison.Ordinal));
+                return;
+            }
+
+            await conn.SendAsync(new { v = 1, id, ok = false, error = new { code = "unknown_command", message = "nope" } });
+        });
+
+        await using var client = new EngineClient(server.FullPipeName);
+        await client.ConnectAsync(TestTimeout);
+
+        var status = await client.GetStatusAsync().WaitAsync(TestTimeout);
+        Assert.Equal("running", status.State);
+        Assert.Equal("0.1.0", status.EngineVersion);
+        Assert.Equal(1, status.ProtocolVersion);
+        Assert.Equal(42, status.UptimeSecs);
+        Assert.Equal("service", status.Mode);
+        Assert.Equal(1, status.Database.SchemaVersion);
+        Assert.Equal(3, status.Database.EventCount);
+        Assert.Equal(24576, status.Database.SizeBytes);
+        Assert.Equal(@"\\.\pipe\SecretShadow.Engine", status.Ipc.PipeName);
+        Assert.Equal(1, status.Ipc.ActiveConnections);
+        Assert.Equal(2, status.Ipc.TotalConnections);
+        Assert.Equal(1111, status.Client.Pid);
+        Assert.False(status.Client.Elevated);
+
+        var page = await client.ListEventsAsync(new ListEventsRequest { Limit = 10, MinSeverity = "high" }).WaitAsync(TestTimeout);
+        Assert.Equal(1, page.Total);
+        Assert.Equal(10, page.Limit);
+        var item = Assert.Single(page.Items);
+        Assert.Equal(5, item.Id);
+        Assert.Equal("2026-12-30T10:00:01.000Z", item.OccurredAt);
+        Assert.Equal("engine", item.Category);
+        Assert.Equal("high", item.Severity);
+        Assert.Equal("ss_service", item.Source);
+        Assert.Equal("Engine started", item.Summary);
+        Assert.Equal("service", item.Details.GetProperty("mode").GetString());
+    }
+
+    [Fact]
+    public async Task Remote_error_is_mapped_to_EngineRemoteException()
+    {
+        await using var server = new FakePipeServer(async (conn, line) =>
+        {
+            var id = RequestId(line);
+            await conn.SendAsync(new
+            {
+                v = 1,
+                id,
+                ok = false,
+                error = new { code = IpcProtocol.ErrorCodes.InvalidRequest, message = "invalid list_events payload: unknown field" },
+            });
+        });
+
+        await using var client = new EngineClient(server.FullPipeName);
+        await client.ConnectAsync(TestTimeout);
+
+        // Raw SendAsync returns the failed response without throwing.
+        var raw = await client.SendAsync(new EngineRequest { Command = IpcProtocol.Commands.ListEvents }).WaitAsync(TestTimeout);
+        Assert.False(raw.Ok);
+        Assert.Equal(IpcProtocol.ErrorCodes.InvalidRequest, raw.Error?.Code);
+
+        // Typed wrappers translate ok=false into EngineRemoteException.
+        var ex = await Assert.ThrowsAsync<EngineRemoteException>(
+            () => client.ListEventsAsync(new ListEventsRequest { Limit = 5 }).WaitAsync(TestTimeout));
+        Assert.Equal(IpcProtocol.ErrorCodes.InvalidRequest, ex.Code);
+        Assert.Equal("invalid list_events payload: unknown field", ex.RemoteMessage);
+    }
+
+    [Fact]
+    public async Task ConnectAsync_fails_fast_when_no_engine_is_listening()
+    {
+        var unusedPipe = @"\\.\pipe\SecretShadow.Tests.NoSuchEngine." + Guid.NewGuid().ToString("N");
+        await using var client = new EngineClient(unusedPipe);
+
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        await Assert.ThrowsAsync<EngineConnectionException>(
+            () => client.ConnectAsync(TimeSpan.FromMilliseconds(300)));
+        started.Stop();
+
+        Assert.False(client.IsConnected);
+        Assert.True(started.Elapsed < TimeSpan.FromSeconds(4), $"connect took {started.Elapsed}");
+    }
+
+    [Fact]
+    public async Task Server_pushed_event_is_raised_and_requests_keep_working()
+    {
+        await using var server = new FakePipeServer(async (conn, line) =>
+        {
+            var id = RequestId(line);
+            var command = RequestCommand(line);
+            if (command == "ping")
+            {
+                await conn.SendAsync(new { v = 1, id, ok = true, payload = new { pong = true } });
+                await conn.SendAsync(new
+                {
+                    v = 1,
+                    @event = "engine.event",
+                    topic = "file",
+                    payload = new { summary = "test event" },
+                    emittedAt = "2026-12-30T10:00:05.000Z",
+                });
+                return;
+            }
+
+            await conn.SendAsync(new { v = 1, id, ok = true, payload = new { state = "running" } });
+        });
+
+        await using var client = new EngineClient(server.FullPipeName);
+        var received = new TaskCompletionSource<EngineEventEnvelope>(TaskCreationOptions.RunContinuationsAsynchronously);
+        client.EventReceived += (_, envelope) => received.TrySetResult(envelope);
+
+        await client.ConnectAsync(TestTimeout);
+        var ping = await client.PingAsync().WaitAsync(TestTimeout);
+        Assert.True(ping.Pong);
+
+        var pushed = await received.Task.WaitAsync(TestTimeout);
+        Assert.Equal("engine.event", pushed.Event);
+        Assert.Equal("file", pushed.Topic);
+        Assert.Equal("2026-12-30T10:00:05.000Z", pushed.EmittedAt);
+        Assert.Equal("test event", pushed.Payload.GetProperty("summary").GetString());
+
+        // The reader loop survived the pushed event and still correlates responses.
+        var status = await client.GetStatusAsync().WaitAsync(TestTimeout);
+        Assert.Equal("running", status.State);
+    }
+
+    [Fact]
+    public async Task Message_without_ok_or_event_is_a_protocol_error()
+    {
+        await using var server = new FakePipeServer(async (conn, line) =>
+        {
+            _ = line;
+            await conn.SendRawAsync("""{"v":1,"hello":"world"}""");
+        });
+
+        await using var client = new EngineClient(server.FullPipeName);
+        await client.ConnectAsync(TestTimeout);
+
+        await Assert.ThrowsAsync<EngineProtocolException>(() => client.PingAsync().WaitAsync(TestTimeout));
+        Assert.False(client.IsConnected);
+    }
+
+    [Fact]
+    public async Task Oversized_response_is_rejected()
+    {
+        var big = new string('a', 4096);
+        await using var server = new FakePipeServer(async (conn, line) =>
+        {
+            var id = RequestId(line);
+            await conn.SendAsync(new { v = 1, id, ok = true, payload = new { data = big } });
+        });
+
+        await using var client = new EngineClient(server.FullPipeName, maxMessageBytes: 512);
+        await client.ConnectAsync(TestTimeout);
+
+        await Assert.ThrowsAsync<EngineProtocolException>(() => client.PingAsync().WaitAsync(TestTimeout));
+        Assert.False(client.IsConnected);
+    }
+
+    [Fact]
+    public async Task DisposeAsync_fails_pending_requests_with_connection_exception()
+    {
+        var requestArrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var server = new FakePipeServer((conn, line) =>
+        {
+            _ = conn;
+            _ = line;
+            requestArrived.TrySetResult();
+            return Task.CompletedTask; // never respond
+        });
+
+        var client = new EngineClient(server.FullPipeName, defaultTimeout: TimeSpan.FromSeconds(30));
+        await client.ConnectAsync(TestTimeout);
+        var pending = client.PingAsync();
+        await requestArrived.Task.WaitAsync(TestTimeout);
+
+        await client.DisposeAsync();
+
+        var ex = await Assert.ThrowsAnyAsync<EngineClientException>(() => pending.WaitAsync(TestTimeout));
+        Assert.IsType<EngineConnectionException>(ex);
+        Assert.False(client.IsConnected);
+    }
+
+    [Fact]
+    public async Task Request_timeout_raises_EngineRequestTimeoutException_and_connection_stays_usable()
+    {
+        await using var server = new FakePipeServer(async (conn, line) =>
+        {
+            _ = conn;
+            _ = line; // never respond
+        });
+
+        await using var client = new EngineClient(server.FullPipeName, defaultTimeout: TimeSpan.FromMilliseconds(200));
+        await client.ConnectAsync(TestTimeout);
+
+        await Assert.ThrowsAsync<EngineRequestTimeoutException>(() => client.PingAsync());
+        Assert.True(client.IsConnected);
+    }
+
+    [Theory]
+    [InlineData(@"\\.\pipe\MyPipe", @"\\.\pipe\MyPipe")]
+    [InlineData("MyPipe", @"\\.\pipe\MyPipe")]
+    public void Pipe_names_are_normalized_to_local_pipe_path(string input, string expected)
+    {
+        var client = new EngineClient(input);
+        Assert.Equal(expected, client.PipeName);
+    }
+
+    [Theory]
+    [InlineData(@"\\server\pipe\MyPipe")]
+    [InlineData(@"\\.\pipe\bad\name")]
+    [InlineData(@"\\.\pipe\")]
+    [InlineData("")]
+    [InlineData("bad/name")]
+    public void Invalid_pipe_names_are_rejected(string input)
+    {
+        Assert.ThrowsAny<ArgumentException>(() => new EngineClient(input));
+    }
+}
