@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using SecretShadow.Contracts;
 
 namespace SecretShadow.Client.Tests;
@@ -323,21 +323,21 @@ public class EngineClientTests
             if (command == "get_file_risk")
             {
                 await conn.SendRawAsync("""
-                    {"v":1,"id":"__ID__","ok":true,"payload":{"assessmentId":7,"analysisId":3,"fileId":5,"canonicalPath":"C:\\Users\\exsel\\Downloads\\fatura.pdf.exe","fileName":"fatura.pdf.exe","assessedAt":"2026-12-30T10:00:01.000Z","score":83,"level":"critical","factors":[{"ruleId":"risk.double_extension","title":"Çift uzantılı dosya adı","explanation":"Açıklama","points":15}],"rationale":"Risk puanı 83/100 (kritik).","caseBonus":8}}
+                    {"v":1,"id":"__ID__","ok":true,"payload":{"assessmentId":7,"analysisId":3,"fileId":5,"canonicalPath":"C:\\Users\\exsel\\Downloads\\fatura.pdf.exe","fileName":"fatura.pdf.exe","assessedAt":"2026-12-30T10:00:01.000Z","score":83,"level":"critical","factors":[{"ruleId":"risk.double_extension","title":"Ã‡ift uzantÄ±lÄ± dosya adÄ±","explanation":"AÃ§Ä±klama","points":15}],"rationale":"Risk puanÄ± 83/100 (kritik).","caseBonus":8}}
                     """.Replace("__ID__", id, StringComparison.Ordinal));
                 return;
             }
             if (command == "list_risk_assessments")
             {
                 await conn.SendRawAsync("""
-                    {"v":1,"id":"__ID__","ok":true,"payload":{"total":1,"limit":25,"offset":0,"items":[{"assessmentId":7,"analysisId":3,"fileId":5,"canonicalPath":"C:\\Users\\exsel\\Downloads\\fatura.pdf.exe","fileName":"fatura.pdf.exe","assessedAt":"2026-12-30T10:00:01.000Z","score":83,"level":"critical","factors":[],"rationale":"Risk puanı 83/100 (kritik).","caseBonus":8}]}}
+                    {"v":1,"id":"__ID__","ok":true,"payload":{"total":1,"limit":25,"offset":0,"items":[{"assessmentId":7,"analysisId":3,"fileId":5,"canonicalPath":"C:\\Users\\exsel\\Downloads\\fatura.pdf.exe","fileName":"fatura.pdf.exe","assessedAt":"2026-12-30T10:00:01.000Z","score":83,"level":"critical","factors":[],"rationale":"Risk puanÄ± 83/100 (kritik).","caseBonus":8}]}}
                     """.Replace("__ID__", id, StringComparison.Ordinal));
                 return;
             }
             if (command == "list_correlation_cases")
             {
                 await conn.SendRawAsync("""
-                    {"v":1,"id":"__ID__","ok":true,"payload":{"total":1,"limit":25,"offset":0,"items":[{"caseId":"case-0000000000000001","canonicalPath":"C:\\Users\\exsel\\Downloads\\fatura.pdf.exe","fileName":"fatura.pdf.exe","firstSeenAt":"2026-12-30T10:00:00.000Z","lastSeenAt":"2026-12-30T10:01:00.000Z","eventCount":3,"analysisCount":2,"riskBonus":8,"totalRiskScore":91,"ruleIds":["corr.rapid_changes"],"findings":[{"ruleId":"corr.rapid_changes","severity":"medium","title":"Kısa sürede tekrarlanan dosya değişiklikleri","explanation":"Açıklama"}]}]}}
+                    {"v":1,"id":"__ID__","ok":true,"payload":{"total":1,"limit":25,"offset":0,"items":[{"caseId":"case-0000000000000001","canonicalPath":"C:\\Users\\exsel\\Downloads\\fatura.pdf.exe","fileName":"fatura.pdf.exe","firstSeenAt":"2026-12-30T10:00:00.000Z","lastSeenAt":"2026-12-30T10:01:00.000Z","eventCount":3,"analysisCount":2,"riskBonus":8,"totalRiskScore":91,"ruleIds":["corr.rapid_changes"],"findings":[{"ruleId":"corr.rapid_changes","severity":"medium","title":"KÄ±sa sÃ¼rede tekrarlanan dosya deÄŸiÅŸiklikleri","explanation":"AÃ§Ä±klama"}]}]}}
                     """.Replace("__ID__", id, StringComparison.Ordinal));
                 return;
             }
@@ -422,4 +422,55 @@ public class EngineClientTests
         Assert.Equal("created", ev.EventType);
         Assert.Equal(4242, ev.Details.GetProperty("pid").GetInt32());
     }
+
+    [Fact]
+    public async Task Stage6_quarantine_commands_deserialize_rust_shaped_json()
+    {
+        await using var server = new FakePipeServer(async (conn, line) =>
+        {
+            var id = RequestId(line);
+            var command = RequestCommand(line);
+            if (command == "quarantine_file")
+            {
+                await conn.SendRawAsync("""
+                    {"v":1,"id":"__ID__","ok":true,"payload":{"qId":7,"originalPath":"C:\\Users\\exsel\\Downloads\\paket.exe","quarantinePath":"C:\\ProgramData\\SecretShadow\\quarantine\\paket.exe","fileHashSha256":"abc123","quarantinedAt":"2026-12-30T10:00:00.000Z","reason":"manual_quarantine","riskId":3,"restoredAt":null,"integrityHash":"abc123"}}
+                    """.Replace("__ID__", id, StringComparison.Ordinal));
+                return;
+            }
+            if (command == "restore_quarantine")
+            {
+                await conn.SendRawAsync("""
+                    {"v":1,"id":"__ID__","ok":true,"payload":{"qId":7,"originalPath":"C:\\Users\\exsel\\Downloads\\paket.exe","quarantinePath":"C:\\ProgramData\\SecretShadow\\quarantine\\paket.exe","fileHashSha256":"abc123","quarantinedAt":"2026-12-30T10:00:00.000Z","reason":"manual_quarantine","riskId":3,"restoredAt":"2026-12-30T10:05:00.000Z","integrityHash":"abc123"}}
+                    """.Replace("__ID__", id, StringComparison.Ordinal));
+                return;
+            }
+            if (command == "list_quarantine")
+            {
+                await conn.SendRawAsync("""
+                    {"v":1,"id":"__ID__","ok":true,"payload":{"total":1,"limit":25,"offset":0,"items":[{"qId":7,"originalPath":"C:\\Users\\exsel\\Downloads\\paket.exe","quarantinePath":"C:\\ProgramData\\SecretShadow\\quarantine\\paket.exe","fileHashSha256":"abc123","quarantinedAt":"2026-12-30T10:00:00.000Z","reason":"manual_quarantine","riskId":3,"restoredAt":null,"integrityHash":"abc123"}]}}
+                    """.Replace("__ID__", id, StringComparison.Ordinal));
+                return;
+            }
+            await conn.SendAsync(new { v = 1, id, ok = false, error = new { code = "unknown_command", message = command } });
+        });
+
+        await using var client = new EngineClient(server.FullPipeName);
+        await client.ConnectAsync(TestTimeout);
+
+        var quarantined = await client.QuarantineFileAsync(new QuarantineFileRequest { Path = @"C:\Users\exsel\Downloads\paket.exe", Reason = "manual_quarantine" })
+            .WaitAsync(TestTimeout);
+        Assert.Equal(7, quarantined.QId);
+        Assert.Equal("paket.exe", Path.GetFileName(quarantined.OriginalPath));
+        Assert.Null(quarantined.RestoredAt);
+
+        var page = await client.ListQuarantineAsync(new ListQuarantineRequest { Limit = 25 })
+            .WaitAsync(TestTimeout);
+        Assert.Equal(1, page.Total);
+        Assert.Equal("manual_quarantine", Assert.Single(page.Items).Reason);
+
+        var restored = await client.RestoreQuarantineAsync(new RestoreQuarantineRequest { QuarantineId = 7 })
+            .WaitAsync(TestTimeout);
+        Assert.Equal("2026-12-30T10:05:00.000Z", restored.RestoredAt);
+    }
 }
+

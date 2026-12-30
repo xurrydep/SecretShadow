@@ -23,9 +23,12 @@ public sealed class RiskRow
 {
     public string Time { get; init; } = "";
     public string FileName { get; init; } = "";
+    public string Path { get; init; } = "";
     public string Score { get; init; } = "";
     public string Level { get; init; } = "";
+    public string Summary { get; init; } = "";
     public string Rationale { get; init; } = "";
+    public string Details { get; init; } = "";
     public string ToolTip { get; init; } = "";
 }
 
@@ -38,6 +41,17 @@ public sealed class ProcessEventRow
     public string Session { get; init; } = "";
     public string ImagePath { get; init; } = "";
     public string ToolTip { get; init; } = "";
+}
+
+public sealed class QuarantineRow
+{
+    public long QuarantineId { get; init; }
+    public string Time { get; init; } = "";
+    public string FileName { get; init; } = "";
+    public string OriginalPath { get; init; } = "";
+    public string Reason { get; init; } = "";
+    public string Status { get; init; } = "";
+    public bool CanRestore { get; init; }
 }
 
 /// <summary>
@@ -55,27 +69,30 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
 
     private bool _isBusy;
     private bool _isConnected;
-    private string _connectionText = "Bağlı değil";
+    private string _connectionText = "BaÄŸlÄ± deÄŸil";
     private Brush _statusAccent = DisconnectedBrush;
-    private string _engineVersion = "—";
-    private string _engineMode = "—";
-    private string _uptimeText = "—";
+    private string _engineVersion = "â€”";
+    private string _engineMode = "â€”";
+    private string _uptimeText = "â€”";
     private string _pipeName;
-    private string _schemaVersion = "—";
-    private string _eventCount = "—";
-    private string _databaseSize = "—";
-    private string _serviceState = "Kontrol ediliyor…";
-    private string _eventsSummary = "Henüz veri yok.";
-    private string _riskAverage = "—";
-    private string _riskMax = "—";
-    private string _assessmentCount = "—";
-    private string _caseCount = "—";
-    private string _riskSummaryText = "Henüz risk verisi yok.";
-    private string _activeProcesses = "—";
-    private string _sessionCount = "—";
-    private string _elevatedProcesses = "—";
-    private string _processEventCount = "—";
-    private string _processSummaryText = "Henüz süreç verisi yok.";
+    private string _schemaVersion = "â€”";
+    private string _eventCount = "â€”";
+    private string _databaseSize = "â€”";
+    private string _serviceState = "Kontrol ediliyorâ€¦";
+    private string _eventsSummary = "HenÃ¼z veri yok.";
+    private string _riskAverage = "â€”";
+    private string _riskMax = "â€”";
+    private string _assessmentCount = "â€”";
+    private string _caseCount = "â€”";
+    private string _riskSummaryText = "HenÃ¼z risk verisi yok.";
+    private string _activeProcesses = "â€”";
+    private string _sessionCount = "â€”";
+    private string _elevatedProcesses = "â€”";
+    private string _processEventCount = "â€”";
+    private string _processSummaryText = "HenÃ¼z sÃ¼reÃ§ verisi yok.";
+    private string _quarantineCount = "-";
+    private string _quarantineSummaryText = "Karantina bilgisi yok.";
+    private string _highRiskWarning = "";
     private string _errorMessage = "";
 
     public MainViewModel(string? pipeOverride = null, string serviceName = "SecretShadowEngine")
@@ -90,6 +107,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
     public ObservableCollection<EventRow> Events { get; } = [];
     public ObservableCollection<RiskRow> RiskRows { get; } = [];
     public ObservableCollection<ProcessEventRow> ProcessRows { get; } = [];
+    public ObservableCollection<QuarantineRow> QuarantineRows { get; } = [];
 
     public bool IsBusy
     {
@@ -237,6 +255,24 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
         private set => SetProperty(ref _processSummaryText, value);
     }
 
+    public string QuarantineCount
+    {
+        get => _quarantineCount;
+        private set => SetProperty(ref _quarantineCount, value);
+    }
+
+    public string QuarantineSummaryText
+    {
+        get => _quarantineSummaryText;
+        private set => SetProperty(ref _quarantineSummaryText, value);
+    }
+
+    public string HighRiskWarning
+    {
+        get => _highRiskWarning;
+        private set => SetProperty(ref _highRiskWarning, value);
+    }
+
     public string ErrorMessage
     {
         get => _errorMessage;
@@ -294,8 +330,20 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
                     ApplyProcessUnavailable();
                 }
 
+                try
+                {
+                    var quarantine = await _client
+                        .ListQuarantineAsync(new ListQuarantineRequest { Limit = 12 })
+                        .ConfigureAwait(true);
+                    ApplyQuarantine(quarantine);
+                }
+                catch (EngineRemoteException)
+                {
+                    ApplyQuarantineUnavailable();
+                }
+
                 IsConnected = true;
-                ConnectionText = "Bağlı";
+                ConnectionText = "BaÄŸlÄ±";
                 StatusAccent = ConnectedBrush;
             }
             catch (Exception ex) when (ex is EngineClientException or ArgumentException or InvalidOperationException or IOException or TimeoutException)
@@ -344,7 +392,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
         EngineVersion = status.EngineVersion;
         EngineMode = status.Mode switch
         {
-            "console" => "Konsol (geliştirme)",
+            "console" => "Konsol (geliÅŸtirme)",
             "service" => "Windows servisi",
             _ => status.Mode,
         };
@@ -372,8 +420,8 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
         }
 
         EventsSummary = page.Total == 0
-            ? "Henüz olay yok."
-            : $"Toplam {page.Total} olay — en yeni {page.Items.Count} tanesi gösteriliyor.";
+            ? "HenÃ¼z olay yok."
+            : $"Toplam {page.Total} olay â€” en yeni {page.Items.Count} tanesi gÃ¶steriliyor.";
     }
 
     private void ApplyRisk(RiskSummary summary, RiskAssessmentPage page)
@@ -383,9 +431,15 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
         AssessmentCount = summary.AssessmentCount.ToString("N0", CultureInfo.InvariantCulture);
         CaseCount = summary.CaseCount.ToString("N0", CultureInfo.InvariantCulture);
         RiskSummaryText = summary.AssessmentCount == 0
-            ? "Henüz risk değerlendirmesi yok."
-            : $"{summary.AssessmentCount} değerlendirme, {summary.CaseCount} korelasyon vakası, " +
-              $"{summary.HighRiskCases} yüksek riskli vaka — en yeni {page.Items.Count} değerlendirme listeleniyor.";
+            ? "HenÃ¼z risk deÄŸerlendirmesi yok."
+            : $"{summary.AssessmentCount} deÄŸerlendirme, {summary.CaseCount} korelasyon vakasÄ±, " +
+              $"{summary.HighRiskCases} yÃ¼ksek riskli vaka â€” en yeni {page.Items.Count} deÄŸerlendirme listeleniyor.";
+
+        var highRisk = (summary.LevelCounts.TryGetValue("high", out var h) ? h : 0)
+            + (summary.LevelCounts.TryGetValue("critical", out var c) ? c : 0);
+        HighRiskWarning = highRisk > 0
+            ? $"{highRisk} yüksek/kritik riskli dosya var. Karantina yalnızca kullanıcı onayıyla uygulanır."
+            : "";
 
         RiskRows.Clear();
         foreach (var item in page.Items)
@@ -397,9 +451,12 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
             {
                 Time = FormatTimestamp(item.AssessedAt),
                 FileName = item.FileName,
+                Path = item.CanonicalPath,
                 Score = $"{item.Score}/100",
                 Level = item.Level,
+                Summary = item.Rationale,
                 Rationale = item.Rationale,
+                Details = string.IsNullOrWhiteSpace(factors) ? item.Rationale : factors,
                 ToolTip = string.IsNullOrWhiteSpace(factors) ? item.Rationale : factors,
             });
         }
@@ -407,11 +464,11 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
 
     private void ApplyRiskUnavailable()
     {
-        RiskAverage = "—";
-        RiskMax = "—";
-        AssessmentCount = "—";
-        CaseCount = "—";
-        RiskSummaryText = "Bu motor sürümü risk komutlarını desteklemiyor.";
+        RiskAverage = "â€”";
+        RiskMax = "â€”";
+        AssessmentCount = "â€”";
+        CaseCount = "â€”";
+        RiskSummaryText = "Bu motor sÃ¼rÃ¼mÃ¼ risk komutlarÄ±nÄ± desteklemiyor.";
         RiskRows.Clear();
     }
 
@@ -422,8 +479,8 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
         ElevatedProcesses = summary.ElevatedCount.ToString("N0", CultureInfo.InvariantCulture);
         ProcessEventCount = summary.EventCount.ToString("N0", CultureInfo.InvariantCulture);
         ProcessSummaryText = summary.EventCount == 0
-            ? $"{summary.ActiveCount} aktif süreç izleniyor; henüz süreç olayı yok (kullanıcı modu yoklama)."
-            : $"{summary.ProcessCount} kayıtlı süreç, {summary.EventCount} olay — en yeni {page.Items.Count} olay listeleniyor.";
+            ? $"{summary.ActiveCount} aktif sÃ¼reÃ§ izleniyor; henÃ¼z sÃ¼reÃ§ olayÄ± yok (kullanÄ±cÄ± modu yoklama)."
+            : $"{summary.ProcessCount} kayÄ±tlÄ± sÃ¼reÃ§, {summary.EventCount} olay â€” en yeni {page.Items.Count} olay listeleniyor.";
 
         ProcessRows.Clear();
         foreach (var item in page.Items)
@@ -433,8 +490,8 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
                 Time = FormatTimestamp(item.OccurredAt),
                 EventType = item.EventType,
                 Pid = item.Pid.ToString(CultureInfo.InvariantCulture),
-                Session = item.SessionId?.ToString(CultureInfo.InvariantCulture) ?? "—",
-                ImagePath = item.ImagePath ?? "—",
+                Session = item.SessionId?.ToString(CultureInfo.InvariantCulture) ?? "â€”",
+                ImagePath = item.ImagePath ?? "â€”",
                 ToolTip = item.Details.ValueKind == JsonValueKind.Object
                     ? item.Details.GetRawText()
                     : item.EventType,
@@ -444,30 +501,96 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
 
     private void ApplyProcessUnavailable()
     {
-        ActiveProcesses = "—";
-        SessionCount = "—";
-        ElevatedProcesses = "—";
-        ProcessEventCount = "—";
-        ProcessSummaryText = "Bu motor sürümü süreç komutlarını desteklemiyor.";
+        ActiveProcesses = "â€”";
+        SessionCount = "â€”";
+        ElevatedProcesses = "â€”";
+        ProcessEventCount = "â€”";
+        ProcessSummaryText = "Bu motor sÃ¼rÃ¼mÃ¼ sÃ¼reÃ§ komutlarÄ±nÄ± desteklemiyor.";
         ProcessRows.Clear();
+    }
+
+    private void ApplyQuarantine(QuarantinePage page)
+    {
+        QuarantineCount = page.Total.ToString("N0", CultureInfo.InvariantCulture);
+        QuarantineSummaryText = page.Total == 0
+            ? "Karantinada dosya yok."
+            : $"{page.Total} karantina kaydı - son {page.Items.Count} kayıt.";
+
+        QuarantineRows.Clear();
+        foreach (var item in page.Items)
+        {
+            var restored = !string.IsNullOrWhiteSpace(item.RestoredAt);
+            QuarantineRows.Add(new QuarantineRow
+            {
+                QuarantineId = item.QId,
+                Time = FormatTimestamp(item.QuarantinedAt),
+                FileName = System.IO.Path.GetFileName(item.OriginalPath),
+                OriginalPath = item.OriginalPath,
+                Reason = item.Reason,
+                Status = restored ? "Geri alındı" : "Karantinada",
+                CanRestore = !restored,
+            });
+        }
+    }
+
+    private void ApplyQuarantineUnavailable()
+    {
+        QuarantineCount = "-";
+        QuarantineSummaryText = "Bu motor sürümü karantina komutlarını desteklemiyor.";
+        QuarantineRows.Clear();
+    }
+
+    public async Task<bool> QuarantinePathAsync(string path, string? reason = null)
+    {
+        if (_client is null || string.IsNullOrWhiteSpace(path)) return false;
+        try
+        {
+            await _client.QuarantineFileAsync(new QuarantineFileRequest { Path = path, Reason = reason }).ConfigureAwait(true);
+            await RefreshAsync().ConfigureAwait(true);
+            return true;
+        }
+        catch (Exception ex) when (ex is EngineClientException or ArgumentException or InvalidOperationException or IOException or TimeoutException)
+        {
+            ErrorMessage = BuildErrorHint(ex);
+            return false;
+        }
+    }
+
+    public async Task<bool> RestoreQuarantineAsync(long quarantineId)
+    {
+        if (_client is null) return false;
+        try
+        {
+            await _client.RestoreQuarantineAsync(new RestoreQuarantineRequest { QuarantineId = quarantineId }).ConfigureAwait(true);
+            await RefreshAsync().ConfigureAwait(true);
+            return true;
+        }
+        catch (Exception ex) when (ex is EngineClientException or ArgumentException or InvalidOperationException or IOException or TimeoutException)
+        {
+            ErrorMessage = BuildErrorHint(ex);
+            return false;
+        }
     }
 
     private void ApplyDisconnected()
     {
         IsConnected = false;
-        ConnectionText = "Bağlı değil";
+        ConnectionText = "BaÄŸlÄ± deÄŸil";
         StatusAccent = DisconnectedBrush;
-        EngineVersion = "—";
-        EngineMode = "—";
-        UptimeText = "—";
+        EngineVersion = "â€”";
+        EngineMode = "â€”";
+        UptimeText = "â€”";
         PipeName = _configuredPipeName;
-        SchemaVersion = "—";
-        EventCount = "—";
-        DatabaseSize = "—";
+        SchemaVersion = "â€”";
+        EventCount = "â€”";
+        DatabaseSize = "â€”";
         Events.Clear();
-        EventsSummary = "Motor bağlı değil.";
+        EventsSummary = "Motor baÄŸlÄ± deÄŸil.";
         ApplyRiskUnavailable();
-        RiskSummaryText = "Motor bağlı değil.";
+        RiskSummaryText = "Motor baÄŸlÄ± deÄŸil.";
+        ApplyProcessUnavailable();
+        ApplyQuarantineUnavailable();
+        HighRiskWarning = "";
     }
 
     private void UpdateServiceState()
@@ -484,14 +607,14 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
 
         ServiceState = state switch
         {
-            EngineServiceState.NotInstalled => "kurulu değil",
+            EngineServiceState.NotInstalled => "kurulu deÄŸil",
             EngineServiceState.Stopped => "durduruldu",
-            EngineServiceState.StartPending => "başlatılıyor",
+            EngineServiceState.StartPending => "baÅŸlatÄ±lÄ±yor",
             EngineServiceState.StopPending => "durduruluyor",
-            EngineServiceState.Running => "çalışıyor",
-            EngineServiceState.Paused => "duraklatıldı",
-            EngineServiceState.PausedPending => "duraklatılıyor",
-            EngineServiceState.ContinuePending => "sürdürülüyor",
+            EngineServiceState.Running => "Ã§alÄ±ÅŸÄ±yor",
+            EngineServiceState.Paused => "duraklatÄ±ldÄ±",
+            EngineServiceState.PausedPending => "duraklatÄ±lÄ±yor",
+            EngineServiceState.ContinuePending => "sÃ¼rdÃ¼rÃ¼lÃ¼yor",
             _ => "bilinmiyor",
         };
     }
@@ -500,13 +623,13 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
     {
         if (ex is EngineConnectionException)
         {
-            return $"Motor bağlantısı kurulamadı ({_configuredPipeName}). Servis çalışıyor mu? " +
-                   "Geliştirme için: cargo run -p ss_service -- --console";
+            return $"Motor baÄŸlantÄ±sÄ± kurulamadÄ± ({_configuredPipeName}). Servis Ã§alÄ±ÅŸÄ±yor mu? " +
+                   "GeliÅŸtirme iÃ§in: cargo run -p ss_service -- --console";
         }
 
         if (ex is EngineRemoteException remote)
         {
-            return $"Motor isteği reddetti: {remote.Code} — {remote.RemoteMessage}";
+            return $"Motor isteÄŸi reddetti: {remote.Code} â€” {remote.RemoteMessage}";
         }
 
         return $"Beklenmeyen hata: {ex.Message}";
@@ -516,7 +639,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
     {
         if (seconds < 0)
         {
-            return "—";
+            return "â€”";
         }
 
         var span = TimeSpan.FromSeconds(seconds);
@@ -568,3 +691,9 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
         return brush;
     }
 }
+
+
+
+
+
+

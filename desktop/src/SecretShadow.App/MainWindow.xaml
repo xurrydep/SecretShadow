@@ -1,4 +1,4 @@
-﻿<Window x:Class="SecretShadow.App.MainWindow"
+<Window x:Class="SecretShadow.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="SecretShadow"
@@ -69,6 +69,7 @@
 
     <Grid Margin="30">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -168,7 +169,7 @@
             </UniformGrid>
         </Border>
 
-        <!-- Explainable risk assessments card -->
+                <!-- Explainable risk assessments card -->
         <Border Grid.Row="2" Style="{StaticResource Card}" Padding="22,16,22,12" Margin="0,0,0,18">
             <Grid>
                 <Grid.RowDefinitions>
@@ -179,8 +180,11 @@
 
                 <TextBlock Grid.Row="0" Text="Açıklanabilir Risk Değerlendirmeleri"
                            FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" />
-                <TextBlock Grid.Row="1" Text="{Binding RiskSummaryText}" Style="{StaticResource Label}"
-                           Margin="0,4,0,10" />
+                <StackPanel Grid.Row="1" Margin="0,4,0,10">
+                    <TextBlock Text="{Binding RiskSummaryText}" Style="{StaticResource Label}" />
+                    <TextBlock Text="{Binding HighRiskWarning}" Foreground="#F59E0B" FontSize="12" Margin="0,4,0,0"
+                               TextWrapping="Wrap" />
+                </StackPanel>
 
                 <Grid Grid.Row="2">
                     <Grid.RowDefinitions>
@@ -194,12 +198,14 @@
                             <ColumnDefinition Width="70" />
                             <ColumnDefinition Width="90" />
                             <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="100" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="0" Text="ZAMAN" Style="{StaticResource Label}" />
                         <TextBlock Grid.Column="1" Text="DOSYA" Style="{StaticResource Label}" />
                         <TextBlock Grid.Column="2" Text="PUAN" Style="{StaticResource Label}" />
                         <TextBlock Grid.Column="3" Text="DÜZEY" Style="{StaticResource Label}" />
                         <TextBlock Grid.Column="4" Text="GEREKÇE" Style="{StaticResource Label}" />
+                        <TextBlock Grid.Column="5" Text="İŞLEM" Style="{StaticResource Label}" />
                     </Grid>
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
                                   HorizontalScrollBarVisibility="Disabled">
@@ -208,26 +214,29 @@
                                 <DataTemplate>
                                     <Border BorderBrush="{StaticResource DividerBrush}"
                                             BorderThickness="0,1,0,0" Padding="0,8">
-                                        <Grid ToolTip="{Binding ToolTip}">
+                                        <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="150" />
                                                 <ColumnDefinition Width="220" />
                                                 <ColumnDefinition Width="70" />
                                                 <ColumnDefinition Width="90" />
                                                 <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="100" />
                                             </Grid.ColumnDefinitions>
                                             <TextBlock Grid.Column="0" Text="{Binding Time}"
                                                        Foreground="{StaticResource MutedBrush}" FontSize="13" />
                                             <TextBlock Grid.Column="1" Text="{Binding FileName}"
                                                        Foreground="{StaticResource TextBrush}" FontSize="13"
-                                                       TextTrimming="CharacterEllipsis" />
+                                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding Path}" />
                                             <TextBlock Grid.Column="2" Text="{Binding Score}"
                                                        Foreground="{StaticResource TextBrush}" FontSize="13" />
                                             <TextBlock Grid.Column="3" Text="{Binding Level}"
                                                        Foreground="{StaticResource MutedBrush}" FontSize="13" />
                                             <TextBlock Grid.Column="4" Text="{Binding Rationale}"
                                                        Foreground="{StaticResource TextBrush}" FontSize="13"
-                                                       TextTrimming="CharacterEllipsis" />
+                                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding Details}" />
+                                            <Button Grid.Column="5" Content="Karantina" Padding="8,4" FontSize="12"
+                                                    Tag="{Binding Path}" Click="QuarantineRisk_Click" />
                                         </Grid>
                                     </Border>
                                 </DataTemplate>
@@ -237,8 +246,7 @@
                 </Grid>
             </Grid>
         </Border>
-
-        <!-- Process lifecycle card -->
+<!-- Process lifecycle card -->
         <Border Grid.Row="3" Style="{StaticResource Card}" Padding="22,14,22,12" Margin="0,0,0,18">
             <Grid>
                 <Grid.RowDefinitions>
@@ -306,7 +314,68 @@
         </Border>
 
         <!-- Recent events card -->
-        <Border Grid.Row="4" Style="{StaticResource Card}" Padding="22,18,22,12">
+        <!-- Quarantine card -->
+        <Border Grid.Row="4" Style="{StaticResource Card}" Padding="22,16,22,12" Margin="0,0,0,18">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="120" />
+                </Grid.RowDefinitions>
+                <StackPanel Grid.Row="0" Orientation="Horizontal">
+                    <TextBlock Text="Karantina" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" />
+                    <TextBlock Text="{Binding QuarantineCount}" Foreground="{StaticResource MutedBrush}" FontSize="14" Margin="10,3,0,0" />
+                </StackPanel>
+                <TextBlock Grid.Row="1" Text="{Binding QuarantineSummaryText}" Style="{StaticResource Label}" Margin="0,4,0,8" />
+                <Grid Grid.Row="2">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Grid Grid.Row="0" Margin="0,0,0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="150" />
+                            <ColumnDefinition Width="180" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="120" />
+                            <ColumnDefinition Width="90" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="ZAMAN" Style="{StaticResource Label}" />
+                        <TextBlock Grid.Column="1" Text="DOSYA" Style="{StaticResource Label}" />
+                        <TextBlock Grid.Column="2" Text="NEDEN / YOL" Style="{StaticResource Label}" />
+                        <TextBlock Grid.Column="3" Text="DURUM" Style="{StaticResource Label}" />
+                        <TextBlock Grid.Column="4" Text="İŞLEM" Style="{StaticResource Label}" />
+                    </Grid>
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <ItemsControl ItemsSource="{Binding QuarantineRows}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,0,0" Padding="0,7">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="150" />
+                                                <ColumnDefinition Width="180" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="120" />
+                                                <ColumnDefinition Width="90" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="{Binding Time}" Foreground="{StaticResource MutedBrush}" FontSize="13" />
+                                            <TextBlock Grid.Column="1" Text="{Binding FileName}" Foreground="{StaticResource TextBrush}" FontSize="13" TextTrimming="CharacterEllipsis" ToolTip="{Binding OriginalPath}" />
+                                            <TextBlock Grid.Column="2" Text="{Binding Reason}" Foreground="{StaticResource MutedBrush}" FontSize="13" TextTrimming="CharacterEllipsis" ToolTip="{Binding OriginalPath}" />
+                                            <TextBlock Grid.Column="3" Text="{Binding Status}" Foreground="{StaticResource TextBrush}" FontSize="13" />
+                                            <Button Grid.Column="4" Content="Geri al" Padding="8,4" FontSize="12"
+                                                    IsEnabled="{Binding CanRestore}"
+                                                    Tag="{Binding QuarantineId}" Click="RestoreQuarantine_Click" />
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Grid>
+            </Grid>
+        </Border>
+        <Border Grid.Row="5" Style="{StaticResource Card}" Padding="22,18,22,12">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -372,7 +441,7 @@
         </Border>
 
         <!-- Footer -->
-        <Grid Grid.Row="5" Margin="0,16,0,0">
+        <Grid Grid.Row="6" Margin="0,16,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -384,3 +453,6 @@
         </Grid>
     </Grid>
 </Window>
+
+
+

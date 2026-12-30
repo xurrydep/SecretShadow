@@ -525,6 +525,128 @@ impl EngineHandler {
             }
         }
     }
+
+    async fn quarantine_file(db: Arc<Db>, payload: Value) -> Response {
+        let parsed: QuarantineFilePayload = match serde_json::from_value(payload) {
+            Ok(p) => p,
+            Err(e) => {
+                return Response::error(
+                    error_codes::INVALID_REQUEST,
+                    format!("invalid quarantine_file payload: {e}"),
+                );
+            }
+        };
+        if !is_local_absolute_path(&parsed.path) {
+            return Response::error(
+                error_codes::INVALID_REQUEST,
+                "path must be an absolute local path",
+            );
+        }
+        let reason = parsed
+            .reason
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("manual_quarantine")
+            .to_string();
+        let path = parsed.path;
+        let result = tokio::task::spawn_blocking(move || db.quarantine_file(&path, &reason)).await;
+        match result {
+            Ok(Ok(item)) => match serde_json::to_value(&item) {
+                Ok(v) => Response::ok(v),
+                Err(e) => {
+                    error!(error = %e, "quarantine_file: serialization failed");
+                    Response::error(error_codes::INTERNAL_ERROR, "engine internal error")
+                }
+            },
+            Ok(Err(e)) => quarantine_db_error("quarantine_file", e),
+            Err(e) => {
+                error!(error = %e, "quarantine_file: task failed");
+                Response::error(error_codes::INTERNAL_ERROR, "engine internal error")
+            }
+        }
+    }
+
+    async fn restore_quarantine(db: Arc<Db>, payload: Value) -> Response {
+        let parsed: RestoreQuarantinePayload = match serde_json::from_value(payload) {
+            Ok(p) => p,
+            Err(e) => {
+                return Response::error(
+                    error_codes::INVALID_REQUEST,
+                    format!("invalid restore_quarantine payload: {e}"),
+                );
+            }
+        };
+        let id = parsed.quarantine_id;
+        let result = tokio::task::spawn_blocking(move || db.restore_quarantine(id)).await;
+        match result {
+            Ok(Ok(item)) => match serde_json::to_value(&item) {
+                Ok(v) => Response::ok(v),
+                Err(e) => {
+                    error!(error = %e, "restore_quarantine: serialization failed");
+                    Response::error(error_codes::INTERNAL_ERROR, "engine internal error")
+                }
+            },
+            Ok(Err(e)) => quarantine_db_error("restore_quarantine", e),
+            Err(e) => {
+                error!(error = %e, "restore_quarantine: task failed");
+                Response::error(error_codes::INTERNAL_ERROR, "engine internal error")
+            }
+        }
+    }
+
+    async fn list_quarantine(db: Arc<Db>, payload: Value) -> Response {
+        let parsed: ListQuarantinePayload = match parse_page_payload(payload) {
+            Ok(p) => p,
+            Err(e) => {
+                return Response::error(
+                    error_codes::INVALID_REQUEST,
+                    format!("invalid list_quarantine payload: {e}"),
+                );
+            }
+        };
+        let limit = parsed.limit.unwrap_or(50);
+        let offset = parsed.offset.unwrap_or(0);
+        match tokio::task::spawn_blocking(move || db.list_quarantine_items(limit, offset)).await {
+            Ok(Ok(page)) => match serde_json::to_value(&page) {
+                Ok(v) => Response::ok(v),
+                Err(e) => {
+                    error!(error = %e, "list_quarantine: serialization failed");
+                    Response::error(error_codes::INTERNAL_ERROR, "engine internal error")
+                }
+            },
+            Ok(Err(e)) => {
+                error!(error = %e, "list_quarantine: database query failed");
+                Response::error(error_codes::INTERNAL_ERROR, "database query failed")
+            }
+            Err(e) => {
+                error!(error = %e, "list_quarantine: task failed");
+                Response::error(error_codes::INTERNAL_ERROR, "engine internal error")
+            }
+        }
+    }
+}
+
+fn quarantine_db_error(command: &str, err: ss_db::DbError) -> Response {
+    match err {
+        ss_db::DbError::Data(msg) => {
+            let lower = msg.to_ascii_lowercase();
+            let code = if lower.contains("not found") {
+                error_codes::NOT_FOUND
+            } else {
+                error_codes::INVALID_REQUEST
+            };
+            Response::error(code, msg)
+        }
+        ss_db::DbError::Io(e) => {
+            error!(command, error = %e, "quarantine i/o failed");
+            Response::error(error_codes::INVALID_REQUEST, format!("i/o error: {e}"))
+        }
+        other => {
+            error!(command, error = %other, "quarantine database operation failed");
+            Response::error(error_codes::INTERNAL_ERROR, "database query failed")
+        }
+    }
 }
 
 /// True when `path` is an absolute local path (drive letter or drive-relative
@@ -590,6 +712,9 @@ impl CommandHandler for EngineHandler {
                 commands::GET_PROCESS_SUMMARY => Self::get_process_summary(db).await,
                 commands::LIST_PROCESSES => Self::list_processes(db, payload).await,
                 commands::LIST_PROCESS_EVENTS => Self::list_process_events(db, payload).await,
+                commands::QUARANTINE_FILE => Self::quarantine_file(db, payload).await,
+                commands::RESTORE_QUARANTINE => Self::restore_quarantine(db, payload).await,
+                commands::LIST_QUARANTINE => Self::list_quarantine(db, payload).await,
                 other => Response::error(
                     error_codes::UNKNOWN_COMMAND,
                     format!("unknown command: {other}"),
@@ -697,6 +822,26 @@ struct ProcessEventListPayload {
     limit: Option<u32>,
     offset: Option<u32>,
     event_type: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct QuarantineFilePayload {
+    path: String,
+    reason: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RestoreQuarantinePayload {
+    quarantine_id: i64,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ListQuarantinePayload {
+    limit: Option<u32>,
+    offset: Option<u32>,
 }
 
 /// Parses an optional page/filter payload. A missing (`null`) payload

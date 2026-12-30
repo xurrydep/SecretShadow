@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.IO.Pipes;
 using System.Text;
 using System.Text.Json;
@@ -388,6 +388,46 @@ public sealed class EngineClient : IAsyncDisposable
         return ReadPayload<ProcessEventPage>(response, IpcProtocol.Commands.ListProcessEvents);
     }
 
+    /// <summary>Sends <c>quarantine_file</c> and returns the created quarantine item.</summary>
+    public async Task<QuarantineItem> QuarantineFileAsync(
+        QuarantineFileRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var payload = JsonSerializer.SerializeToElement(request, IpcJson.Options);
+        var response = await SendAsync(
+            new EngineRequest { Command = IpcProtocol.Commands.QuarantineFile, Payload = payload },
+            cancellationToken).ConfigureAwait(false);
+        return ReadPayload<QuarantineItem>(response, IpcProtocol.Commands.QuarantineFile);
+    }
+
+    /// <summary>Sends <c>restore_quarantine</c> and returns the restored item.</summary>
+    public async Task<QuarantineItem> RestoreQuarantineAsync(
+        RestoreQuarantineRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var payload = JsonSerializer.SerializeToElement(request, IpcJson.Options);
+        var response = await SendAsync(
+            new EngineRequest { Command = IpcProtocol.Commands.RestoreQuarantine, Payload = payload },
+            cancellationToken).ConfigureAwait(false);
+        return ReadPayload<QuarantineItem>(response, IpcProtocol.Commands.RestoreQuarantine);
+    }
+
+    /// <summary>Sends <c>list_quarantine</c> and returns one page of quarantine items.</summary>
+    public async Task<QuarantinePage> ListQuarantineAsync(
+        ListQuarantineRequest? request = null,
+        CancellationToken cancellationToken = default)
+    {
+        JsonElement? payload = request is null
+            ? null
+            : JsonSerializer.SerializeToElement(request, IpcJson.Options);
+        var response = await SendAsync(
+            new EngineRequest { Command = IpcProtocol.Commands.ListQuarantine, Payload = payload },
+            cancellationToken).ConfigureAwait(false);
+        return ReadPayload<QuarantinePage>(response, IpcProtocol.Commands.ListQuarantine);
+    }
+
     /// <summary>Closes the connection and fails any pending requests.</summary>
     public async ValueTask DisposeAsync()
     {
@@ -672,3 +712,4 @@ public sealed class EngineClient : IAsyncDisposable
         return pipeName;
     }
 }
+

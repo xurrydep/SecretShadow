@@ -31,6 +31,9 @@ public static class IpcProtocol
         public const string GetProcessSummary = "get_process_summary";
         public const string ListProcesses = "list_processes";
         public const string ListProcessEvents = "list_process_events";
+        public const string QuarantineFile = "quarantine_file";
+        public const string RestoreQuarantine = "restore_quarantine";
+        public const string ListQuarantine = "list_quarantine";
     }
 
     /// <summary>Stable error codes returned in <c>error.code</c>.</summary>

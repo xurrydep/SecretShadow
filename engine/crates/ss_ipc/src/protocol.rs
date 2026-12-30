@@ -38,6 +38,12 @@ pub mod commands {
     pub const LIST_PROCESSES: &str = "list_processes";
     /// Lists process lifecycle events with pagination.
     pub const LIST_PROCESS_EVENTS: &str = "list_process_events";
+    /// Moves a local file into the quarantine directory (user-confirmed action).
+    pub const QUARANTINE_FILE: &str = "quarantine_file";
+    /// Restores a quarantined file to its original path.
+    pub const RESTORE_QUARANTINE: &str = "restore_quarantine";
+    /// Lists quarantine items with pagination.
+    pub const LIST_QUARANTINE: &str = "list_quarantine";
 }
 
 /// Stable error codes returned in `Response::error.code`.

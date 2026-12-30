@@ -466,6 +466,43 @@ olayıdır. İkisi de yoksa protokol hatasıdır (`EngineProtocolException`; ba�
 Eşleşmeyen veya tekrarlanan `id` taşıyan yanıtlar yok sayılır. Aşama 3+'da gerçek zamanlı
 akış eklendiğinde `event` adları ve `topic` değerleri bu belgede tanımlanacaktır.
 
+### 3.14 `quarantine_file` (Aşama 6)
+
+Yerel bir dosyayı karantina dizinine **taşır** (orijinal yol kaldırılır). Otomatik silme yoktur; geri alma `restore_quarantine` ile yapılır. Bu komut kullanıcı onayı gerektiren bir eylemdir (UI onayı).
+
+İstek gövdesi:
+
+```json
+{ "v": 1, "id": "uuid", "command": "quarantine_file", "payload": { "path": "C:\\...\\dosya.exe", "reason": "manual_quarantine" } }
+```
+
+- `path` (zorunlu): mutlak yerel dosya yolu (`\\?\`, `\\.\`, UNC reddedilir).
+- `reason` (opsiyonel): denetim/gerekçe metni; boşsa `manual_quarantine` kullanılır.
+
+Başarı yanıtı `payload` alanı `QuarantineItem` döner (`qId`, `originalPath`, `quarantinePath`, `fileHashSha256`, `quarantinedAt`, `reason`, `riskId`, `restoredAt`, `integrityHash`).
+
+Hatalar: yol geçersiz/dosya yok/taşıma hatası → `invalid_request`; beklenmeyen iç hata → `internal_error`.
+
+### 3.15 `restore_quarantine` (Aşama 6)
+
+Karantinadaki dosyayı özgün konumuna geri taşır.
+
+```json
+{ "v": 1, "id": "uuid", "command": "restore_quarantine", "payload": { "quarantineId": 7 } }
+```
+
+Başarı: güncellenmiş `QuarantineItem` (`restoredAt` dolu). Hatalar: kayıt yok → `not_found`; zaten geri alınmış / hedef yol dolu / dosya eksik → `invalid_request`.
+
+### 3.16 `list_quarantine` (Aşama 6)
+
+Karantina kayıtlarını sayfalar (en yeni önce). `payload` yok/null kabul edilir.
+
+```json
+{ "v": 1, "id": "uuid", "command": "list_quarantine", "payload": { "limit": 25, "offset": 0 } }
+```
+
+Yanıt: `{ "total": <n>, "limit": <n>, "offset": <n>, "items": [ QuarantineItem, ... ] }`.
+
 ## 5. Sürümleme Kuralları
 
 - `v` alanı zorunludur ve sunucu yalnızca 1 kabul eder; farklı sürüm `unsupported_version`

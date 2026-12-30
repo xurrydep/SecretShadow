@@ -13,6 +13,8 @@ ikisi arasındaki iletişim yerel Named Pipe üzerinden JSON Lines protokolü il
 > WPF'te risk görünümü, kullanıcı modu süreç/oturum izleme (Toolhelp32, user-mode
 > sadece) ve süreç–dosya korelasyonu eklendi. Karantina ve tam tehdit arayüzü
 > sonraki aşamalarda eklenecektir. Ayrıntılar: [Aşama 5 mimari notu](docs/architecture/stage5-process-correlation.md).
+> **Aşama 6 güncellemesi:** Kullanıcı onaylı karantina (taşıma), geri alma, karantina listesi ve WPF risk uyarısı/karantina kartı eklendi. Ayrıntılar: [Aşama 6 mimari notu](docs/architecture/stage6-quarantine-hardening.md).
+- [Aşama 6 - Karantina ve Sertleştirme](docs/architecture/stage6-quarantine-hardening.md)
 
 ## Gereksinimler
 
@@ -269,4 +271,4 @@ Bilinmeyen alanlar reddedilir; aralık dışı değerler motoru başlatmaz.
 | 3 | Dosya izleme ve statik dosya analiz motoru | Tamamlandı |
 | 4 | Korelasyon, açıklanabilir risk ve WPF risk görünümü (bu depo) | Tamamlandı |
 | 5 | Süreç/oturum izleme (user-mode), süreç–dosya korelasyonu ve WPF süreç görünümü (bu depo) | Tamamlandı |
-| 5+ | Karantina, tam tehdit arayüzü, sertleştirme | Başlanmadı |
+| 5+ | Karantina, tam tehdit arayüzü, sertleştirme | Devam ediyor (Aşama 6: karantina + geri alma + WPF uyarı/listesi tamamlandı) |

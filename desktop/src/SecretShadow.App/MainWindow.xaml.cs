@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using SecretShadow.App.ViewModels;
 
 namespace SecretShadow.App;
@@ -19,6 +19,54 @@ public partial class MainWindow : Window
     private async void RefreshButton_Click(object sender, RoutedEventArgs e)
     {
         await _viewModel.RefreshAsync();
+    }
+
+    private async void QuarantineRisk_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.Button { Tag: string path } || string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        var confirm = System.Windows.MessageBox.Show(
+            $"Bu dosya karantinaya taşınacak (orijinal konumdan kaldırılacak):\n\n{path}\n\nDevam edilsin mi?",
+            "Karantina Onayı",
+            System.Windows.MessageBoxButton.YesNo,
+            System.Windows.MessageBoxImage.Warning);
+        if (confirm != System.Windows.MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        var ok = await _viewModel.QuarantinePathAsync(path, "user_confirmed_risk");
+        if (!ok && !string.IsNullOrWhiteSpace(_viewModel.ErrorMessage))
+        {
+            System.Windows.MessageBox.Show(_viewModel.ErrorMessage, "Karantina Hatası", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
+        }
+    }
+
+    private async void RestoreQuarantine_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.Button { Tag: long id })
+        {
+            return;
+        }
+
+        var confirm = System.Windows.MessageBox.Show(
+            "Karantinadaki dosya özgün konumuna geri taşınacak. Devam edilsin mi?",
+            "Geri Alma Onayı",
+            System.Windows.MessageBoxButton.YesNo,
+            System.Windows.MessageBoxImage.Question);
+        if (confirm != System.Windows.MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        var ok = await _viewModel.RestoreQuarantineAsync(id);
+        if (!ok && !string.IsNullOrWhiteSpace(_viewModel.ErrorMessage))
+        {
+            System.Windows.MessageBox.Show(_viewModel.ErrorMessage, "Geri Alma Hatası", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
+        }
     }
 
     protected override void OnClosed(EventArgs e)

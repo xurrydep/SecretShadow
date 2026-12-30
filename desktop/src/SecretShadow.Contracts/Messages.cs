@@ -445,3 +445,46 @@ public sealed class ProcessEventPage
     public int Offset { get; init; }
     public List<ProcessEventRecord> Items { get; init; } = [];
 }
+
+/// <summary>Payload of the <c>quarantine_file</c> command.</summary>
+public sealed class QuarantineFileRequest
+{
+    public required string Path { get; init; }
+    public string? Reason { get; init; }
+}
+
+/// <summary>Payload of the <c>restore_quarantine</c> command.</summary>
+public sealed class RestoreQuarantineRequest
+{
+    public long QuarantineId { get; init; }
+}
+
+/// <summary>Payload of the <c>list_quarantine</c> command.</summary>
+public sealed class ListQuarantineRequest
+{
+    public int? Limit { get; init; }
+    public int? Offset { get; init; }
+}
+
+/// <summary>A stored quarantine item (engine response).</summary>
+public sealed class QuarantineItem
+{
+    public long QId { get; init; }
+    public string OriginalPath { get; init; } = "";
+    public string QuarantinePath { get; init; } = "";
+    public string FileHashSha256 { get; init; } = "";
+    public string QuarantinedAt { get; init; } = "";
+    public string Reason { get; init; } = "";
+    public long? RiskId { get; init; }
+    public string? RestoredAt { get; init; }
+    public string IntegrityHash { get; init; } = "";
+}
+
+/// <summary>Paginated quarantine list (list_quarantine response).</summary>
+public sealed class QuarantinePage
+{
+    public long Total { get; init; }
+    public int Limit { get; init; }
+    public int Offset { get; init; }
+    public List<QuarantineItem> Items { get; init; } = [];
+}
