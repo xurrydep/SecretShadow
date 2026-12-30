@@ -27,3 +27,13 @@ Bu adimlar bu gelistirme shell'inde calistirilmadi (yonetici yok).
 - Kernel driver.
 - Ag/registry izleme.
 - Bulut/uzaktan yukleme.
+
+## GitHub Release (imzasiz)
+- Workflow: `.github/workflows/release.yml` (tag `v*` veya manuel).
+- Uretir: `SecretShadow-win-x64.zip`, `SecretShadow-win-x64.zip.sha256`, `SHA256SUMS.txt`.
+- Son kullanici: ZIP'i ac, `scripts\smoke-console.ps1` ile test et; servis kurulumu icin yonetici PowerShell ile `scripts\install-service.ps1`.
+
+## Installer (imzasiz, kaynak)
+- Inno Setup script: `installer\SecretShadow.iss`
+- Derlemek icin: Inno Setup 6 kurulu makinede `ISCC.exe installer\SecretShadow.iss`
+- Not: Kod imzalama yok; SmartScreen uyarisi olabilir.
