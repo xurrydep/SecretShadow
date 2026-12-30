@@ -2,118 +2,176 @@
 
 **See What Antivirus Can't.**
 
-Windows 10/11 için gerçek zamanlı güvenlik ve tehdit analizi platformu. Motor Rust ile
-yazılmış bir Windows servisi, masaüstü arayüzü C#/.NET (WPF) ile yazılmış bir istemcidir;
-ikisi arasındaki iletişim yerel Named Pipe üzerinden JSON Lines protokolü ile yapılır.
+SecretShadow, Windows 10/11 için geliştirilmiş yerel (local-only) güvenlik ve tehdit analiz platformudur.
+Amaç; antivirüslerin kaçırabildiği şüpheli davranışları/dosyaları görünür kılmak, açıklanabilir risk sinyalleri üretmek ve kullanıcıya kanıt temelli karar desteği sunmaktır.
 
-> **Durum: Aşama 5 — Süreç/oturum izleme ve süreç–dosya korelasyonu tamamlandı.**
-> Statik dosya analizi ve olay güdümlü izlemenin üzerine zamansal/klasör bazlı
-> korelasyon, sınırlı ve açıklanabilir risk puanlaması (kararlı kural kimlikleri ve
-> Türkçe gerekçeler), genişletilmiş SQLite deposu (şema v4), dört yeni IPC komutu,
-> WPF'te risk görünümü, kullanıcı modu süreç/oturum izleme (Toolhelp32, user-mode
-> sadece) ve süreç–dosya korelasyonu eklendi. Karantina ve tam tehdit arayüzü
-> sonraki aşamalarda eklenecektir. Ayrıntılar: [Aşama 5 mimari notu](docs/architecture/stage5-process-correlation.md).
-> **Aşama 6 güncellemesi:** Kullanıcı onaylı karantina (taşıma), geri alma, karantina listesi ve WPF risk uyarısı/karantina kartı eklendi. Ayrıntılar: [Aşama 6 mimari notu](docs/architecture/stage6-quarantine-hardening.md).
-- [Asama 8 - Gercek zamanli olay ve karantina politikasi](docs/architecture/stage8-realtime-quarantine-policy.md)
-- [Asama 9 - Push genisletme ve politika gorunumu](docs/architecture/stage9-push-policy-ui.md)
-- [Asama 10 - Paketleme ve dogrulama](docs/operations/stage10-packaging-verification.md)
-- [Release hazirlik / kurulum](docs/operations/release-readiness.md)
-- [Aşama 6 - Karantina ve Sertleştirme](docs/architecture/stage6-quarantine-hardening.md)
+> **Durum:** MVP geliştirme aşamaları (1–12) tamamlandı. Otomatik karantina/silme yoktur; yüksek riskli aksiyonlar kullanıcı onayı ile çalışır.
+
+## Ne yapar?
+- **Rust motoru (Windows servisi / console modu):** dosya izleme, statik analiz, risk/korelasyon, süreç izleme, karantina.
+- **WPF masaüstü istemcisi (.NET):** motor durumunu, olayları, riskleri, süreçleri ve karantinayı gösterir.
+- **Yerel IPC:** Named Pipe + JSON-lines (yalnızca yerel, DACL kısıtlı).
+- **Kalıcı veri:** SQLite (WAL) — olaylar, analizler, risk değerlendirmeleri, süreç/korelasyon, karantina kayıtları.
+- **Güvenlik varsayılanı:** otomatik silme yok, otomatik karantina yok, bulut/uzaktan yükleme yok.
+
+## Mimari (özet)
+- `engine/` — Rust workspace (`ss_service`, `ss_ipc`, `ss_db`, `ss_file_monitor`, `ss_file_analyzer`, `ss_risk`, `ss_process` vb.)
+- `desktop/` — C#/.NET WPF istemcisi + IPC client + contracts
+- `scripts/` — build/release/publish/smoke/servis kurulum betikleri
+- `docs/` — mimari, IPC protokolü, operasyon notları
+- `installer/` — Inno Setup installer kaynağı (imzasız)
 
 ## Gereksinimler
 
 | Araç | Sürüm | Not |
 | --- | --- | --- |
 | İşletim sistemi | Windows 10/11 x64 | Yalnızca Windows hedeflenir |
-| Rust | 1.85+ (test: 1.101.0, edition 2024) | `cargo`, `rustc` PATH'te |
-| .NET SDK | 10.0 LTS (test: 10.0.405) | `dotnet` PATH'te; bu makinede `%USERPROFILE%\.dotnet\dotnet.exe` altında kurulu |
-| Yönetici yetkisi | Yalnızca servis kurulumu için | Geliştirme `--console` modunda yetki istemez |
+| Rust | 1.85+ (öneri: stable) | `cargo`, `rustc` PATH'te |
+| .NET SDK | 10.0+ | `dotnet` PATH'te |
+| Yönetici yetkisi | Yalnızca servis kurulumu için | Console modu admin gerektirmez |
 
-> **Not:** Aşama 1 raporunda `.NET 8` denmişti; .NET 8 LTS desteği Kasım 2026'da
-> sona erdiği için proje **.NET 10 LTS**'e taşındı. Protokol ve mimari kararlar değişmedi.
->
-> **Yerel kurulum notu:** Bu geliştirme makinesinde .NET SDK sistem geneline değil,
-> `%USERPROFILE%\.dotnet` altına kuruludur. `dotnet run`, `dotnet build` ve `dotnet test`
-> bu konumdan çalışır; derlenmiş `SecretShadow.exe` dosyasını doğrudan çalıştırmak için
-> `DOTNET_ROOT=%USERPROFILE%\.dotnet` ayarlanmalıdır. .NET'in sistem geneline kurulu
-> olduğu makinelerde bu gerekmez.
+## Hızlı Başlangıç (geliştirici)
 
-## Depo Yapısı
+```powershell
+# 1) Derle (release)
+.\scripts\build-release.ps1
+
+# 2) Console smoke testi (admin gerekmez)
+.\scripts\smoke-console.ps1
+```
+
+Motoru manuel console modda çalıştırmak için:
+```powershell
+.\engine\target\release\secretshadow-engine.exe --console
+```
+
+Desktop UI (geliştirme):
+```powershell
+dotnet run --project .\desktop\src\SecretShadow.App\SecretShadow.App.csproj
+```
+
+## Windows Servisi Kurulumu (Yönetici PowerShell)
+
+```powershell
+.\scripts\build-release.ps1
+.\scripts\install-service.ps1
+.\scripts\verify-service-admin.ps1
+```
+
+Kaldırma:
+```powershell
+.\scripts\uninstall-service.ps1          # veri korunur
+.\scripts\uninstall-service.ps1 -RemoveData
+```
+
+## Release Paketi / Kurulum
+
+- **GitHub Release (ZIP):** Actions workflow (`.github/workflows/release.yml`) tag (`v*`) ile `SecretShadow-win-x64.zip` + SHA256 üretir.
+- **Yerel paket üretimi:**
+  ```powershell
+  .\scripts\build-release.ps1
+  .\scripts\publish-desktop.ps1
+  .\scripts\package-release.ps1
+  ```
+- **Installer (imzasız, kaynak):** `installer/SecretShadow.iss` (Inno Setup 6 ile derlenir).
+
+> Not: Kod imzalama yoktur; SmartScreen uyarısı görülebilir. Servis kurulumu admin ister.
+
+## Güvenlik Notları
+- Yerel-only: veri dışarı gönderilmez.
+- Named Pipe erişimi DACL ile sınırlandırılır.
+- Karantina taşıma işlemidir; geri alma desteklenir; otomatik aksiyon yok.
+- Yüksek riskli işlemler kullanıcı onayı ile.
+
+## Dokümanlar
+- [IPC Protokolü](docs/api/ipc-protocol.md)
+- [Aşama 6 - Karantina](docs/architecture/stage6-quarantine-hardening.md)
+- [Aşama 8 - Push/Politika](docs/architecture/stage8-realtime-quarantine-policy.md)
+- [Aşama 9 - Push genişletme](docs/architecture/stage9-push-policy-ui.md)
+- [Aşama 10 - Paketleme/doğrulama](docs/operations/stage10-packaging-verification.md)
+- [Release hazırlık / kurulum](docs/operations/release-readiness.md)
+
+## Kapsam Dışı (MVP)
+- Otomatik karantina/silme
+- Kernel driver
+- Ağ/registry izleme
+- Bulut/uzaktan yükleme
+## Depo YapÄ±sÄ±
 
 ```text
 SecretShadow/
-├── engine/                       Rust çalışma alanı (workspace)
-│   ├── Cargo.toml
-│   └── crates/
-│       ├── ss_core/              yapılandırma, hata, model, bulgu, günlükleme, sürüm
-│       ├── ss_db/                SQLite erişimi, migration'lar, olay ve dosya deposu
-│       ├── ss_ipc/               Named Pipe sunucusu, protokol tipleri, DACL/güvenlik
-│       ├── ss_magic/             sihirli bayt ile gerçek dosya türü tanıma
-│       ├── ss_hash/              SHA-256, SHA-512, BLAKE3 ve entropi
-│       ├── ss_pe/                PE başlık/section/import incelemesi
-│       ├── ss_signature/         çevrimdışı WinVerifyTrust Authenticode kontrolü
-│       ├── ss_scripts/           PowerShell, VBScript, batch, JS, LNK/URL analizi
-│       ├── ss_documents/         Office/OLE, PDF, RTF, MSI/MSIX belge analizi
-│       ├── ss_archive/           ZIP/TAR/GZIP envanteri (ayıştırma yapmadan)
-│       ├── ss_file_analyzer/     analiz hattı ve sınırlı kaynak denetimi
-│       ├── ss_file_monitor/      notify tabanlı, debounce'lu dosya izleyici
-│       ├── ss_correlation/       zamansal/klasör bazlı açıklanabilir korelasyon
-│       ├── ss_risk/              sınırlı, açıklanabilir risk puanlaması
-│       ├── ss_process/          kullanıcı modu süreç/oturum izleme (Toolhelp32)
-│       └── ss_service/           secretshadow-engine ikilisi, komut işleyici, servis/console
-├── desktop/                      .NET çözümü (SecretShadow.slnx)
-│   ├── src/
-│   │   ├── SecretShadow.Contracts/      IPC DTO'ları, protokol sabitleri, JSON ayarları
-│   │   ├── SecretShadow.Client/         EngineClient (Named Pipe istemcisi)
-│   │   ├── SecretShadow.ServiceControl/ SCM (ServiceController) sarmalayıcısı
-│   │   └── SecretShadow.App/            WPF kabuğu (SecretShadow.exe)
-│   └── tests/
-│       └── SecretShadow.Client.Tests/   xUnit istemci testleri (sahte pipe sunucusu)
-├── scripts/
-│   ├── install-service.ps1       servisi kurar, veri dizini izinlerini kilitler, başlatır
-│   └── uninstall-service.ps1     servisi durdurur/kaldırır (veri dizini korunur)
-├── docs/
-│   ├── architecture/stage2-infrastructure.md
-│   ├── architecture/stage3-file-analysis.md
-│   ├── architecture/stage4-correlation-risk.md
-│   ├── architecture/stage5-process-correlation.md
-│   └── api/ipc-protocol.md
-├── .editorconfig
-├── .gitignore
-└── README.md
+â”œâ”€â”€ engine/                       Rust Ã§alÄ±ÅŸma alanÄ± (workspace)
+â”‚   â”œâ”€â”€ Cargo.toml
+â”‚   â””â”€â”€ crates/
+â”‚       â”œâ”€â”€ ss_core/              yapÄ±landÄ±rma, hata, model, bulgu, gÃ¼nlÃ¼kleme, sÃ¼rÃ¼m
+â”‚       â”œâ”€â”€ ss_db/                SQLite eriÅŸimi, migration'lar, olay ve dosya deposu
+â”‚       â”œâ”€â”€ ss_ipc/               Named Pipe sunucusu, protokol tipleri, DACL/gÃ¼venlik
+â”‚       â”œâ”€â”€ ss_magic/             sihirli bayt ile gerÃ§ek dosya tÃ¼rÃ¼ tanÄ±ma
+â”‚       â”œâ”€â”€ ss_hash/              SHA-256, SHA-512, BLAKE3 ve entropi
+â”‚       â”œâ”€â”€ ss_pe/                PE baÅŸlÄ±k/section/import incelemesi
+â”‚       â”œâ”€â”€ ss_signature/         Ã§evrimdÄ±ÅŸÄ± WinVerifyTrust Authenticode kontrolÃ¼
+â”‚       â”œâ”€â”€ ss_scripts/           PowerShell, VBScript, batch, JS, LNK/URL analizi
+â”‚       â”œâ”€â”€ ss_documents/         Office/OLE, PDF, RTF, MSI/MSIX belge analizi
+â”‚       â”œâ”€â”€ ss_archive/           ZIP/TAR/GZIP envanteri (ayÄ±ÅŸtÄ±rma yapmadan)
+â”‚       â”œâ”€â”€ ss_file_analyzer/     analiz hattÄ± ve sÄ±nÄ±rlÄ± kaynak denetimi
+â”‚       â”œâ”€â”€ ss_file_monitor/      notify tabanlÄ±, debounce'lu dosya izleyici
+â”‚       â”œâ”€â”€ ss_correlation/       zamansal/klasÃ¶r bazlÄ± aÃ§Ä±klanabilir korelasyon
+â”‚       â”œâ”€â”€ ss_risk/              sÄ±nÄ±rlÄ±, aÃ§Ä±klanabilir risk puanlamasÄ±
+â”‚       â”œâ”€â”€ ss_process/          kullanÄ±cÄ± modu sÃ¼reÃ§/oturum izleme (Toolhelp32)
+â”‚       â””â”€â”€ ss_service/           secretshadow-engine ikilisi, komut iÅŸleyici, servis/console
+â”œâ”€â”€ desktop/                      .NET Ã§Ã¶zÃ¼mÃ¼ (SecretShadow.slnx)
+â”‚   â”œâ”€â”€ src/
+â”‚   â”‚   â”œâ”€â”€ SecretShadow.Contracts/      IPC DTO'larÄ±, protokol sabitleri, JSON ayarlarÄ±
+â”‚   â”‚   â”œâ”€â”€ SecretShadow.Client/         EngineClient (Named Pipe istemcisi)
+â”‚   â”‚   â”œâ”€â”€ SecretShadow.ServiceControl/ SCM (ServiceController) sarmalayÄ±cÄ±sÄ±
+â”‚   â”‚   â””â”€â”€ SecretShadow.App/            WPF kabuÄŸu (SecretShadow.exe)
+â”‚   â””â”€â”€ tests/
+â”‚       â””â”€â”€ SecretShadow.Client.Tests/   xUnit istemci testleri (sahte pipe sunucusu)
+â”œâ”€â”€ scripts/
+â”‚   â”œâ”€â”€ install-service.ps1       servisi kurar, veri dizini izinlerini kilitler, baÅŸlatÄ±r
+â”‚   â””â”€â”€ uninstall-service.ps1     servisi durdurur/kaldÄ±rÄ±r (veri dizini korunur)
+â”œâ”€â”€ docs/
+â”‚   â”œâ”€â”€ architecture/stage2-infrastructure.md
+â”‚   â”œâ”€â”€ architecture/stage3-file-analysis.md
+â”‚   â”œâ”€â”€ architecture/stage4-correlation-risk.md
+â”‚   â”œâ”€â”€ architecture/stage5-process-correlation.md
+â”‚   â””â”€â”€ api/ipc-protocol.md
+â”œâ”€â”€ .editorconfig
+â”œâ”€â”€ .gitignore
+â””â”€â”€ README.md
 ```
 
-## Hızlı Başlangıç (Geliştirme)
+## HÄ±zlÄ± BaÅŸlangÄ±Ã§ (GeliÅŸtirme)
 
-### 1. Motoru konsol modunda çalıştırın
+### 1. Motoru konsol modunda Ã§alÄ±ÅŸtÄ±rÄ±n
 
 ```powershell
 cd engine
 cargo run -p ss_service -- --console --data-dir "$env:LOCALAPPDATA\SecretShadowDev"
 ```
 
-- Varsayılan veri dizini `%ProgramData%\SecretShadow`'dır; standart kullanıcı buraya
-  yazamayabilir. Geliştirme için `--data-dir` ile yazılabilir bir dizin verin.
-- Varsayılan boru adı: `\\.\pipe\SecretShadow.Engine`.
-- Durdurmak için `Ctrl+C`. Motor `Engine stopped` olayını ve denetim kaydını yazıp çıkar.
-- İlk çalıştırmada veri dizininde `config.json`, `secretshadow.db` ve `logs\` oluşur.
+- VarsayÄ±lan veri dizini `%ProgramData%\SecretShadow`'dÄ±r; standart kullanÄ±cÄ± buraya
+  yazamayabilir. GeliÅŸtirme iÃ§in `--data-dir` ile yazÄ±labilir bir dizin verin.
+- VarsayÄ±lan boru adÄ±: `\\.\pipe\SecretShadow.Engine`.
+- Durdurmak iÃ§in `Ctrl+C`. Motor `Engine stopped` olayÄ±nÄ± ve denetim kaydÄ±nÄ± yazÄ±p Ã§Ä±kar.
+- Ä°lk Ã§alÄ±ÅŸtÄ±rmada veri dizininde `config.json`, `secretshadow.db` ve `logs\` oluÅŸur.
 
-Yardımcı bayraklar: `--help`, `--version`, `--config <yol>`, `--pipe <\\.\pipe\Ad>`.
+YardÄ±mcÄ± bayraklar: `--help`, `--version`, `--config <yol>`, `--pipe <\\.\pipe\Ad>`.
 
-### 2. Masaüstü kabuğunu çalıştırın
+### 2. MasaÃ¼stÃ¼ kabuÄŸunu Ã§alÄ±ÅŸtÄ±rÄ±n
 
 ```powershell
 dotnet run --project desktop\src\SecretShadow.App
 ```
 
-Pencere açılışta motora bağlanmayı dener, durumu ve son 25 olayı gösterir. Motor kapalıysa
-hata mesajı ve `Yenile` düğmesi görünür; motoru başlattıktan sonra `Yenile`'ye basın.
-Farklı bir boruya bağlanmak için `SECRETSHADOW_PIPE` ortam değişkenini kullanın.
+Pencere aÃ§Ä±lÄ±ÅŸta motora baÄŸlanmayÄ± dener, durumu ve son 25 olayÄ± gÃ¶sterir. Motor kapalÄ±ysa
+hata mesajÄ± ve `Yenile` dÃ¼ÄŸmesi gÃ¶rÃ¼nÃ¼r; motoru baÅŸlattÄ±ktan sonra `Yenile`'ye basÄ±n.
+FarklÄ± bir boruya baÄŸlanmak iÃ§in `SECRETSHADOW_PIPE` ortam deÄŸiÅŸkenini kullanÄ±n.
 
 ### 3. Testler
 
 ```powershell
-# Rust: birim + entegrasyon + uçtan uca (gerçek motor + gerçek boru + SQLite)
+# Rust: birim + entegrasyon + uÃ§tan uca (gerÃ§ek motor + gerÃ§ek boru + SQLite)
 cd engine
 cargo test --workspace
 cargo clippy --workspace --all-targets
@@ -124,14 +182,14 @@ dotnet test desktop\SecretShadow.slnx
 
 ## Windows Servisi Olarak Kurulum
 
-Önce sürüm derlemesini alın:
+Ã–nce sÃ¼rÃ¼m derlemesini alÄ±n:
 
 ```powershell
 cd engine
 cargo build --release -p ss_service
 ```
 
-Ardından **yönetici** PowerShell'de (ExecutionPolicy kısıtlıysa `-ExecutionPolicy Bypass`):
+ArdÄ±ndan **yÃ¶netici** PowerShell'de (ExecutionPolicy kÄ±sÄ±tlÄ±ysa `-ExecutionPolicy Bypass`):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\install-service.ps1
@@ -139,31 +197,31 @@ powershell -ExecutionPolicy Bypass -File .\scripts\install-service.ps1
 
 Betik:
 
-1. `engine\target\release\secretshadow-engine.exe` dosyasını doğrular,
-2. `%ProgramData%\SecretShadow` dizinini oluşturur ve kalıtımı kapatıp yalnızca
-   `SYSTEM` ve `Administrators` için tam erişim bırakır,
-3. `SecretShadowEngine` servisini `Automatic` başlangıçla kaydeder
+1. `engine\target\release\secretshadow-engine.exe` dosyasÄ±nÄ± doÄŸrular,
+2. `%ProgramData%\SecretShadow` dizinini oluÅŸturur ve kalÄ±tÄ±mÄ± kapatÄ±p yalnÄ±zca
+   `SYSTEM` ve `Administrators` iÃ§in tam eriÅŸim bÄ±rakÄ±r,
+3. `SecretShadowEngine` servisini `Automatic` baÅŸlangÄ±Ã§la kaydeder
    (`"<exe>" --data-dir "<dizin>"`),
-4. hata durumunda 5 sn / 15 sn / 60 sn sonra yeniden başlatma politikası ekler,
-5. servisi başlatır ve `Running` olmasını bekler.
+4. hata durumunda 5 sn / 15 sn / 60 sn sonra yeniden baÅŸlatma politikasÄ± ekler,
+5. servisi baÅŸlatÄ±r ve `Running` olmasÄ±nÄ± bekler.
 
-Kaldırma (veri dizini varsayılan olarak **korunur**):
+KaldÄ±rma (veri dizini varsayÄ±lan olarak **korunur**):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\uninstall-service.ps1
-# veri dizinini de silmek için:
+# veri dizinini de silmek iÃ§in:
 powershell -ExecutionPolicy Bypass -File .\scripts\uninstall-service.ps1 -RemoveData
 ```
 
-Kurulum betiği yönetici yetkisi ister; yönetici olmayan kabukta net bir hata verir.
-Servis kaydı yoksa `--console` olmadan çalıştırılan motor SCM'ye bağlanamaz ve
-`--console` ipucuyla 1 koduyla çıkar. Bu makinede PowerShell tarafından `-ExecutionPolicy
-Bypass` olmadan `.ps1` dosyaları engellenebilir; yukarıdaki çağrı biçimi bunu aşar.
+Kurulum betiÄŸi yÃ¶netici yetkisi ister; yÃ¶netici olmayan kabukta net bir hata verir.
+Servis kaydÄ± yoksa `--console` olmadan Ã§alÄ±ÅŸtÄ±rÄ±lan motor SCM'ye baÄŸlanamaz ve
+`--console` ipucuyla 1 koduyla Ã§Ä±kar. Bu makinede PowerShell tarafÄ±ndan `-ExecutionPolicy
+Bypass` olmadan `.ps1` dosyalarÄ± engellenebilir; yukarÄ±daki Ã§aÄŸrÄ± biÃ§imi bunu aÅŸar.
 
-## Yapılandırma
+## YapÄ±landÄ±rma
 
-`<veri_dizini>\config.json` ilk çalıştırmada varsayılan değerlerle oluşturulur.
-Bilinmeyen alanlar reddedilir; aralık dışı değerler motoru başlatmaz.
+`<veri_dizini>\config.json` ilk Ã§alÄ±ÅŸtÄ±rmada varsayÄ±lan deÄŸerlerle oluÅŸturulur.
+Bilinmeyen alanlar reddedilir; aralÄ±k dÄ±ÅŸÄ± deÄŸerler motoru baÅŸlatmaz.
 
 ```json
 {
@@ -206,73 +264,73 @@ Bilinmeyen alanlar reddedilir; aralık dışı değerler motoru başlatmaz.
 }
 ```
 
-| Ayar | Sınır / kural |
+| Ayar | SÄ±nÄ±r / kural |
 | --- | --- |
-| `ipc.pipe_name` | `\\.\pipe\` ile başlamalı; ad kısmında `/` veya `\` olamaz. `--pipe` yalnızca çalışma zamanında geçersiz kılar, dosyaya yazılmaz. |
-| `ipc.max_message_bytes` | 1024 – 8 388 608 (varsayılan 1 MiB) |
-| `ipc.max_connections` | 1 – 64 (varsayılan 8) |
-| `database.file_name` | Yol ayırıcı içermeyen düz dosya adı |
-| `logging.level` | `tracing` `EnvFilter` sözdizimi; geçersizse `info`'ya düşer |
-| `logging.retention_days` | 1 – 365 |
-| `monitoring.enabled` | Dosya izleyiciyi açar/kapatır (varsayılan `true`) |
-| `monitoring.watch_default_dirs` | `%USERPROFILE%\Downloads`, `Desktop`, `Documents` ve geçici dizinleri izler |
-| `monitoring.extra_directories` | Ek izlenecek dizin listesi; var olmayanlar atlanır |
-| `monitoring.debounce_ms` | 50 – 10 000 ms (varsayılan 500) |
-| `monitoring.queue_capacity` | 16 – 10 000 (varsayılan 256); taşmada olay düşürülür ve sayılır |
-| `monitoring.ignore_extensions` / `ignore_prefixes` | Küçük harf uzantı/dosya adı öneki filtreleri |
-| `monitoring.recursive` | Alt dizinleri de izler (varsayılan `true`) |
-| `analysis.max_file_bytes` | 1024 – 1 GiB (varsayılan 128 MiB); üstü `too_large` olarak atlanır, karma hesaplanmaz |
-| `analysis.max_archive_expanded_bytes` | 1 MiB – 8 GiB (varsayılan 512 MiB) |
-| `analysis.max_archive_entries` | 1 – 100 000 (varsayılan 10 000) |
-| `analysis.max_archive_depth` | 0 – 10 (varsayılan 3) |
-| `analysis.max_analysis_secs` | 1 – 300 sn (varsayılan 10) |
-| `analysis.concurrency` | 1 – 8 (varsayılan 2) |
-| `processMonitoring.enabled` | Kullanıcı modu süreç izleme açar/kapatır (varsayılan `true`) |
-| `processMonitoring.poll_interval_ms` | 1000 – 60000 (varsayılan 5000) |
-| `processMonitoring.include_system` | Sistem süreçlerini izler (varsayılan `false`) |
-| `processMonitoring.max_processes` | 100 – 10000 (varsayılan 2000) |
+| `ipc.pipe_name` | `\\.\pipe\` ile baÅŸlamalÄ±; ad kÄ±smÄ±nda `/` veya `\` olamaz. `--pipe` yalnÄ±zca Ã§alÄ±ÅŸma zamanÄ±nda geÃ§ersiz kÄ±lar, dosyaya yazÄ±lmaz. |
+| `ipc.max_message_bytes` | 1024 â€“ 8 388 608 (varsayÄ±lan 1 MiB) |
+| `ipc.max_connections` | 1 â€“ 64 (varsayÄ±lan 8) |
+| `database.file_name` | Yol ayÄ±rÄ±cÄ± iÃ§ermeyen dÃ¼z dosya adÄ± |
+| `logging.level` | `tracing` `EnvFilter` sÃ¶zdizimi; geÃ§ersizse `info`'ya dÃ¼ÅŸer |
+| `logging.retention_days` | 1 â€“ 365 |
+| `monitoring.enabled` | Dosya izleyiciyi aÃ§ar/kapatÄ±r (varsayÄ±lan `true`) |
+| `monitoring.watch_default_dirs` | `%USERPROFILE%\Downloads`, `Desktop`, `Documents` ve geÃ§ici dizinleri izler |
+| `monitoring.extra_directories` | Ek izlenecek dizin listesi; var olmayanlar atlanÄ±r |
+| `monitoring.debounce_ms` | 50 â€“ 10 000 ms (varsayÄ±lan 500) |
+| `monitoring.queue_capacity` | 16 â€“ 10 000 (varsayÄ±lan 256); taÅŸmada olay dÃ¼ÅŸÃ¼rÃ¼lÃ¼r ve sayÄ±lÄ±r |
+| `monitoring.ignore_extensions` / `ignore_prefixes` | KÃ¼Ã§Ã¼k harf uzantÄ±/dosya adÄ± Ã¶neki filtreleri |
+| `monitoring.recursive` | Alt dizinleri de izler (varsayÄ±lan `true`) |
+| `analysis.max_file_bytes` | 1024 â€“ 1 GiB (varsayÄ±lan 128 MiB); Ã¼stÃ¼ `too_large` olarak atlanÄ±r, karma hesaplanmaz |
+| `analysis.max_archive_expanded_bytes` | 1 MiB â€“ 8 GiB (varsayÄ±lan 512 MiB) |
+| `analysis.max_archive_entries` | 1 â€“ 100 000 (varsayÄ±lan 10 000) |
+| `analysis.max_archive_depth` | 0 â€“ 10 (varsayÄ±lan 3) |
+| `analysis.max_analysis_secs` | 1 â€“ 300 sn (varsayÄ±lan 10) |
+| `analysis.concurrency` | 1 â€“ 8 (varsayÄ±lan 2) |
+| `processMonitoring.enabled` | KullanÄ±cÄ± modu sÃ¼reÃ§ izleme aÃ§ar/kapatÄ±r (varsayÄ±lan `true`) |
+| `processMonitoring.poll_interval_ms` | 1000 â€“ 60000 (varsayÄ±lan 5000) |
+| `processMonitoring.include_system` | Sistem sÃ¼reÃ§lerini izler (varsayÄ±lan `false`) |
+| `processMonitoring.max_processes` | 100 â€“ 10000 (varsayÄ±lan 2000) |
 
-Öncelik: komut satırı (`--data-dir`, `--config`, `--pipe`) → ortam değişkenleri
-(`SECRETSHADOW_DATA_DIR`, `SECRETSHADOW_LOG`) → `config.json` → varsayılanlar.
+Ã–ncelik: komut satÄ±rÄ± (`--data-dir`, `--config`, `--pipe`) â†’ ortam deÄŸiÅŸkenleri
+(`SECRETSHADOW_DATA_DIR`, `SECRETSHADOW_LOG`) â†’ `config.json` â†’ varsayÄ±lanlar.
 
-## Güvenlik Varsayılanları (Aşama 4)
+## GÃ¼venlik VarsayÄ±lanlarÄ± (AÅŸama 4)
 
-- Boru yereldir: `PIPE_REJECT_REMOTE_CLIENTS` açıktır ve DACL `D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;IU)`
-  şeklindedir; ağ oturumları `IU` grubunda değildir. Boş veya DACL'siz SDDL reddedilir.
-- İlk boru örneği `first_pipe_instance` ile oluşturulur; aynı adda ikinci bir motor başlayamaz.
-- İstemci kimliği istek gövdesinden değil, çekirdekten alınır:
-  `GetNamedPipeClientProcessId` + `TokenElevation`. Yükseltilmiş yetki gerektiren komutlar
-  tek bir kontrol noktasından geçer (Aşama 2'de liste boştur).
-- Her istek satırı ayrıştırılmadan önce boyut sınırına tabidir; aşımda bağlantı kapanır.
-- Eşzamanlı bağlantı sayısı atomik olarak sınırlandırılır.
-- Veritabanı yalnızca yapılandırılmış veri dizinindedir; servis kurulumunda bu dizine
-  yalnızca `SYSTEM` ve `Administrators` erişir.
-- Hiçbir veri dışarı yüklenmez, hiçbir dosya otomatik silinmez veya karantinaya
-  alınmaz; bulgular yalnızca açıklayıcı bilgidir, karar kullanıcıdadır.
-- `WinVerifyTrust` tamamen çevrimdışıdır: iptal/CRL/OCSP ağ sorgusu yapılmaz, yalnızca
-  yerel sertifika deposu ve önbellek kullanılır (`WTD_CACHE_ONLY_URL_RETRIEVAL`).
-- Arşivler diske ayıştırılmaz; yalnızca merkezi dizin/meta veri okunur, iç içe
-  arşivler ve gzip yükleri bellek içinde sıkı sınırlarla incelenir.
-- Ham dosya içeriği veya gizli değerler veritabanına yazılmaz; `file_analysis` yalnızca
-  meta veri, karma, bulgu ve sınırlı kanıt özeti tutar.
-- Risk puanı (0–100) kural tabanlı, deterministik ve açıklanabilir; kötü amaçlı yazılım hükmü veya
-  otomatik müdahale değildir. Her puan katkısı `ruleId` ve Türkçe gerekçe ile döner.
+- Boru yereldir: `PIPE_REJECT_REMOTE_CLIENTS` aÃ§Ä±ktÄ±r ve DACL `D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;IU)`
+  ÅŸeklindedir; aÄŸ oturumlarÄ± `IU` grubunda deÄŸildir. BoÅŸ veya DACL'siz SDDL reddedilir.
+- Ä°lk boru Ã¶rneÄŸi `first_pipe_instance` ile oluÅŸturulur; aynÄ± adda ikinci bir motor baÅŸlayamaz.
+- Ä°stemci kimliÄŸi istek gÃ¶vdesinden deÄŸil, Ã§ekirdekten alÄ±nÄ±r:
+  `GetNamedPipeClientProcessId` + `TokenElevation`. YÃ¼kseltilmiÅŸ yetki gerektiren komutlar
+  tek bir kontrol noktasÄ±ndan geÃ§er (AÅŸama 2'de liste boÅŸtur).
+- Her istek satÄ±rÄ± ayrÄ±ÅŸtÄ±rÄ±lmadan Ã¶nce boyut sÄ±nÄ±rÄ±na tabidir; aÅŸÄ±mda baÄŸlantÄ± kapanÄ±r.
+- EÅŸzamanlÄ± baÄŸlantÄ± sayÄ±sÄ± atomik olarak sÄ±nÄ±rlandÄ±rÄ±lÄ±r.
+- VeritabanÄ± yalnÄ±zca yapÄ±landÄ±rÄ±lmÄ±ÅŸ veri dizinindedir; servis kurulumunda bu dizine
+  yalnÄ±zca `SYSTEM` ve `Administrators` eriÅŸir.
+- HiÃ§bir veri dÄ±ÅŸarÄ± yÃ¼klenmez, hiÃ§bir dosya otomatik silinmez veya karantinaya
+  alÄ±nmaz; bulgular yalnÄ±zca aÃ§Ä±klayÄ±cÄ± bilgidir, karar kullanÄ±cÄ±dadÄ±r.
+- `WinVerifyTrust` tamamen Ã§evrimdÄ±ÅŸÄ±dÄ±r: iptal/CRL/OCSP aÄŸ sorgusu yapÄ±lmaz, yalnÄ±zca
+  yerel sertifika deposu ve Ã¶nbellek kullanÄ±lÄ±r (`WTD_CACHE_ONLY_URL_RETRIEVAL`).
+- ArÅŸivler diske ayÄ±ÅŸtÄ±rÄ±lmaz; yalnÄ±zca merkezi dizin/meta veri okunur, iÃ§ iÃ§e
+  arÅŸivler ve gzip yÃ¼kleri bellek iÃ§inde sÄ±kÄ± sÄ±nÄ±rlarla incelenir.
+- Ham dosya iÃ§eriÄŸi veya gizli deÄŸerler veritabanÄ±na yazÄ±lmaz; `file_analysis` yalnÄ±zca
+  meta veri, karma, bulgu ve sÄ±nÄ±rlÄ± kanÄ±t Ã¶zeti tutar.
+- Risk puanÄ± (0â€“100) kural tabanlÄ±, deterministik ve aÃ§Ä±klanabilir; kÃ¶tÃ¼ amaÃ§lÄ± yazÄ±lÄ±m hÃ¼kmÃ¼ veya
+  otomatik mÃ¼dahale deÄŸildir. Her puan katkÄ±sÄ± `ruleId` ve TÃ¼rkÃ§e gerekÃ§e ile dÃ¶ner.
 
-## Dokümantasyon
+## DokÃ¼mantasyon
 
-- [Aşama 2 — Temel Altyapı Mimarisi](docs/architecture/stage2-infrastructure.md)
-- [Aşama 3 — Dosya Analiz Motoru](docs/architecture/stage3-file-analysis.md)
-- [Aşama 4 — Korelasyon ve Risk Motoru](docs/architecture/stage4-correlation-risk.md)
-- [Aşama 5 — Süreç/oturum İzleme ve Süreç–Dosya Korelasyonu](docs/architecture/stage5-process-correlation.md)
-- [IPC Protokolü v1](docs/api/ipc-protocol.md)
+- [AÅŸama 2 â€” Temel AltyapÄ± Mimarisi](docs/architecture/stage2-infrastructure.md)
+- [AÅŸama 3 â€” Dosya Analiz Motoru](docs/architecture/stage3-file-analysis.md)
+- [AÅŸama 4 â€” Korelasyon ve Risk Motoru](docs/architecture/stage4-correlation-risk.md)
+- [AÅŸama 5 â€” SÃ¼reÃ§/oturum Ä°zleme ve SÃ¼reÃ§â€“Dosya Korelasyonu](docs/architecture/stage5-process-correlation.md)
+- [IPC ProtokolÃ¼ v1](docs/api/ipc-protocol.md)
 
-## Aşama Durumu
+## AÅŸama Durumu
 
-| Aşama | İçerik | Durum |
+| AÅŸama | Ä°Ã§erik | Durum |
 | --- | --- | --- |
-| 1 | Fizibilite ve mimari | Tamamlandı |
-| 2 | Temel altyapı | Tamamlandı |
-| 3 | Dosya izleme ve statik dosya analiz motoru | Tamamlandı |
-| 4 | Korelasyon, açıklanabilir risk ve WPF risk görünümü (bu depo) | Tamamlandı |
-| 5 | Süreç/oturum izleme (user-mode), süreç–dosya korelasyonu ve WPF süreç görünümü (bu depo) | Tamamlandı |
-| 5+ | Karantina, tam tehdit arayüzü, sertleştirme | Devam ediyor (Aşama 6: karantina + geri alma + WPF uyarı/listesi tamamlandı) |
+| 1 | Fizibilite ve mimari | TamamlandÄ± |
+| 2 | Temel altyapÄ± | TamamlandÄ± |
+| 3 | Dosya izleme ve statik dosya analiz motoru | TamamlandÄ± |
+| 4 | Korelasyon, aÃ§Ä±klanabilir risk ve WPF risk gÃ¶rÃ¼nÃ¼mÃ¼ (bu depo) | TamamlandÄ± |
+| 5 | SÃ¼reÃ§/oturum izleme (user-mode), sÃ¼reÃ§â€“dosya korelasyonu ve WPF sÃ¼reÃ§ gÃ¶rÃ¼nÃ¼mÃ¼ (bu depo) | TamamlandÄ± |
+| 5+ | Karantina, tam tehdit arayÃ¼zÃ¼, sertleÅŸtirme | Devam ediyor (AÅŸama 6: karantina + geri alma + WPF uyarÄ±/listesi tamamlandÄ±) |
