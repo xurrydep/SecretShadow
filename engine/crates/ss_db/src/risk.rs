@@ -453,8 +453,8 @@ mod tests {
             "pe.suspicious_import",
             "pe",
             Severity::High,
-            "Şüpheli import",
-            "Açıklama",
+            "Suspicious import",
+            "Description",
         )];
         let details = Value::Null;
         let analysis_id = db
@@ -485,8 +485,8 @@ mod tests {
         let (file_id, analysis_id) = seed(&db);
         let factors = vec![RiskFactorRecord {
             rule_id: "risk.finding.pe.suspicious_import".to_string(),
-            title: "Şüpheli import".to_string(),
-            explanation: "Açıklama".to_string(),
+            title: "Suspicious import".to_string(),
+            explanation: "Description".to_string(),
             points: 22,
             evidence: None,
         }];
@@ -499,7 +499,7 @@ mod tests {
                 score: 58,
                 level: Severity::High,
                 factors: &factors,
-                rationale: "Risk puanı 58/100 (yüksek).",
+                rationale: "Risk score 58/100 (high).",
                 case_bonus: 0,
             })
             .unwrap();
@@ -557,8 +557,8 @@ mod tests {
             findings: vec![CorrelationFindingRecord {
                 rule_id: "corr.rapid_changes".to_string(),
                 severity: Severity::Medium,
-                title: "Hızlı değişiklik".to_string(),
-                explanation: "Açıklama".to_string(),
+                title: "Rapid change".to_string(),
+                explanation: "Description".to_string(),
                 evidence: Some("3 olay".to_string()),
             }],
         };

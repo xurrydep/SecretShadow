@@ -105,9 +105,9 @@ impl AnalysisLimits {
 /// Error returned by [`analyze_path`].
 #[derive(Debug, thiserror::Error)]
 pub enum AnalyzeError {
-    #[error("dosya okunamadı: {0}")]
+    #[error("could not read file: {0}")]
     Io(#[from] std::io::Error),
-    #[error("yol bir normal dosya değil")]
+    #[error("path is not a regular file")]
     NotAFile,
 }
 
@@ -187,11 +187,11 @@ pub fn analyze_path(
                 "file.too_large",
                 "file",
                 Severity::Medium,
-                "Dosya analiz boyutu sınırını aşıyor",
-                "Dosya yapılandırılmış analiz boyutu sınırından büyük olduğu için içerik analizi, hash hesaplama ve imza kontrolü atlandı. Dosya türü yalnızca ilk baytlardan ve uzantıdan tahmin edildi.",
+                "File exceeds analysis size limit",
+                "The file is larger than the configured analysis size limit. Content analysis, hashing, and signature checks were skipped. File type was inferred only from initial bytes and extension.",
             )
             .with_evidence(format!(
-                "{} bayt (sınır {} bayt)",
+                "{} bytes (limit {} bytes)",
                 size, limits.max_file_bytes
             )),
         );
@@ -276,8 +276,8 @@ fn analyze_inner(
                 "file.time_budget",
                 "file",
                 Severity::Low,
-                "Analiz süre sınırına ulaşıldı",
-                "Bu dosyanın analizi yapılandırılmış süre sınırı içinde tamamlanamadı; bazı ileri düzey kontroller atlandı. Sonuçlar eksik olabilir.",
+                "Analysis time limit reached",
+                "Analysis did not complete within the configured time limit; some advanced checks were skipped. Results may be incomplete.",
             ));
         }
     };
@@ -352,7 +352,7 @@ fn analyze_inner(
                                 support_level = support::IDENTITY;
                                 findings.push(parse_error_finding(
                                     "archive",
-                                    "ZIP arşivi",
+                                    "ZIP archive",
                                     &err.to_string(),
                                 ));
                             }
@@ -364,7 +364,7 @@ fn analyze_inner(
                     support_level = support::IDENTITY;
                     findings.push(parse_error_finding(
                         "archive",
-                        "ZIP arşivi",
+                        "ZIP archive",
                         &err.to_string(),
                     ));
                 }
@@ -421,7 +421,7 @@ fn analyze_inner(
                         support_level = support::IDENTITY;
                         findings.push(parse_error_finding(
                             "document",
-                            "LNK kısayolu",
+                            "LNK shortcut",
                             &err.to_string(),
                         ));
                     }
@@ -446,7 +446,7 @@ fn analyze_inner(
                         support_level = support::IDENTITY;
                         findings.push(parse_error_finding(
                             "archive",
-                            "TAR arşivi",
+                            "TAR archive",
                             &err.to_string(),
                         ));
                     }
@@ -464,7 +464,7 @@ fn analyze_inner(
                         support_level = support::IDENTITY;
                         findings.push(parse_error_finding(
                             "archive",
-                            "GZIP arşivi",
+                            "GZIP archive",
                             &err.to_string(),
                         ));
                     }
@@ -493,7 +493,7 @@ fn analyze_inner(
                         archived.summary.format = label.to_string();
                         archived.findings.iter_mut().for_each(|f| {
                             f.evidence =
-                                Some(format!("{label} arşivi (içerik listesi çıkarılamıyor)"));
+                                Some(format!("{label} archive (contents could not be listed)"));
                         });
                         archived
                     }
@@ -599,8 +599,8 @@ fn analyze_inner(
                 "file.high_entropy",
                 "file",
                 Severity::Low,
-                "Dosya içeriği yüksek entropili (şifreli veya paketlenmiş olabilir)",
-                "Dosyanın tamamı neredeyse rastgele veri gibi görünüyor (entropi 7.5/8 üzeri). Bu durum şifrelenmiş içerik, sıkıştırılmış veri veya paketlenmiş/şifreli zararlı yazılım anlamına gelebilir; tek başına zararlı olduğunu kanıtlamaz.",
+                "File content has high entropy (may be encrypted or packed)",
+                "The file content looks nearly random (entropy above 7.5/8). This can indicate encrypted content, compressed data, or packed/encrypted malware; it is not proof of malice by itself.",
             )
             .with_evidence(format!(
                 "entropi {entropy:.2} / 8.0, {} bayt",
@@ -646,9 +646,9 @@ fn parse_error_finding(analyzer: &str, format_label: &str, detail: &str) -> Find
         "file.parse_error",
         analyzer,
         Severity::Low,
-        "Dosya yapısı ayrıştırılamadı",
+        "File structure could not be parsed",
         format!(
-            "Dosya {format_label} olarak tanındı ancak yapısı okunamadı (bozuk, kesilmiş veya alışılmadık biçimde olabilir). İçerik analizi sınırlı kaldı."
+            "The file was identified as {format_label} but its structure could not be read (corrupted, truncated, or unusual format). Content analysis was limited."
         ),
     )
     .with_evidence(detail)
@@ -671,11 +671,11 @@ fn push_extension_mismatch(
                 "file.extension_mismatch",
                 "file",
                 Severity::High,
-                "Çalıştırılabilir içerik zararsız görünen uzantıyla gizlenmiş",
-                "Dosyanın içeriği Windows çalıştırılabilir programı (PE) olduğu halde uzantısı farklı bir tür gösteriyor. Bu yöntem bir programı belge, resim veya metin dosyası gibi göstermek için kullanılır; dosyayı açmadan önce dikkatli olunmalıdır.",
+                "Executable content disguised with a benign-looking extension",
+                "The file content is a Windows executable (PE) but its extension indicates a different type. This technique is used to disguise programs as documents, images, or text files; do not open before verifying.",
             )
             .with_evidence(format!(
-                "{display}: uzantı .{ext}, gerçek tür PE (MZ/PE başlığı)"
+                "{display}: extension .{ext}, real type PE (MZ/PE header)"
             )),
         );
     } else if is_executable_extension(ext) && kind != FormatKind::Pe {
@@ -684,10 +684,10 @@ fn push_extension_mismatch(
                 "file.extension_mismatch",
                 "file",
                 Severity::Medium,
-                "Çalıştırılabilir uzantılı dosya gerçekte PE değil",
-                "Dosya çalıştırılabilir bir uzantı taşıyor ancak içeriği Windows PE biçiminde değil. Dosya bozuk, farklı bir biçimde veya bilinçli olarak yanıltıcı olabilir.",
+                "File with executable extension is not actually PE",
+                "The file has an executable extension but its content is not a Windows PE. It may be corrupted, a different format, or intentionally misleading.",
             )
-            .with_evidence(format!("{display}: uzantı .{ext}, algılanan tür {}", kind.id())),
+            .with_evidence(format!("{display}: extension .{ext}, detected type {}", kind.id())),
         );
     } else {
         let critical = matches!(
@@ -703,10 +703,10 @@ fn push_extension_mismatch(
                 "file.extension_mismatch",
                 "file",
                 if critical { Severity::Medium } else { Severity::Low },
-                "Uzantı ile gerçek içerik türü uyuşmuyor",
-                "Dosyanın uzantısı ile içeriğinden algılanan gerçek tür farklı. Uzantılar kolayca değiştirilebilir; dosya türü içerikten doğrulanmalıdır.",
+                "Extension does not match real content type",
+                "The file extension differs from the type detected from content. Extensions can be changed easily; file type should be verified from content.",
             )
-            .with_evidence(format!("{display}: uzantı .{ext}, algılanan tür {}", kind.id())),
+            .with_evidence(format!("{display}: extension .{ext}, detected type {}", kind.id())),
         );
     }
 }
@@ -725,7 +725,7 @@ fn push_signature_findings(findings: &mut Vec<Finding>, info: &SignatureInfo) {
                 "signature",
                 Severity::Low,
                 "Dijital imza yok",
-                "Çalıştırılabilir veya kurulum paketi gömülü bir Authenticode dijital imzası taşımıyor. İmzasız olması tek başına zararlı olduğunu göstermez; ancak dosyanın yayıncısı kriptografik olarak doğrulanamaz. Kaynağı bilinmeyen dosyalar çalıştırılmamalıdır.",
+                "Executable/installer does not contain an embedded Authenticode digital signature. Lack of signature alone does not prove malice, but the publisher cannot be cryptographically verified. Do not run files from unknown sources.",
             );
             if !evidence.is_empty() {
                 f = f.with_evidence(&evidence);
@@ -738,8 +738,8 @@ fn push_signature_findings(findings: &mut Vec<Finding>, info: &SignatureInfo) {
                     "signature.invalid",
                     "signature",
                     Severity::High,
-                    "Dijital imza geçersiz",
-                    "Dosyada Authenticode imzası bulunuyor ancak imza bütünlük doğrulamasından geçemedi. Dosya imzalandıktan sonra değiştirilmiş (kurcalanmış) veya imza bozuk olabilir.",
+                    "Digital signature is invalid",
+                    "An Authenticode signature is present but failed integrity verification. The file may have been modified after signing (tampered) or the signature is corrupted.",
                 )
                 .with_evidence(&evidence),
             );
@@ -750,8 +750,8 @@ fn push_signature_findings(findings: &mut Vec<Finding>, info: &SignatureInfo) {
                     "signature.untrusted",
                     "signature",
                     Severity::Medium,
-                    "Dijital imza güvenilir bir kök sertifikaya dayanmıyor",
-                    "Dosyanın imzası mevcut ancak sertifika zinciri bu bilgisayarda güvenilen kök sertifikalara dayanmıyor, süresi dolmuş veya iptal edilmiş olabilir. Doğrulama çevrimdışı (yerel sertifika deposu/önbellek) yapıldı; iptal durumu kontrol edilmedi.",
+                    "Digital signature is not anchored to a trusted root certificate",
+                    "A signature is present but the certificate chain is not anchored to a locally trusted root, or may be expired/revoked. Verification was performed offline (local cert store/cache); revocation was not checked.",
                 )
                 .with_evidence(&evidence),
             );
@@ -762,8 +762,8 @@ fn push_signature_findings(findings: &mut Vec<Finding>, info: &SignatureInfo) {
                     "signature.unverified",
                     "signature",
                     Severity::Info,
-                    "Dijital imza doğrulanamadı",
-                    "Dosyanın imzası bu ortamda doğrulanamadı (desteklenmeyen biçim veya doğrulama hatası). Doğrulama çevrimdışı yapıldı; ağ üzerinden iptal veya zincir kontrolü denenmedi.",
+                    "Digital signature could not be verified",
+                    "The file signature could not be verified in this environment (unsupported format or verification error). Verification was offline; no network revocation/chain lookup was attempted.",
                 )
                 .with_evidence(&evidence),
             );
@@ -914,7 +914,7 @@ mod tests {
             .find(|f| f.rule_id == "file.extension_mismatch")
             .expect("mismatch finding");
         assert_eq!(mismatch.severity, Severity::High);
-        assert!(mismatch.explanation.contains("çalıştırılabilir"));
+        assert!(mismatch.explanation.contains("executable"));
         assert_eq!(report.max_severity(), Severity::High);
     }
 
@@ -1031,7 +1031,7 @@ mod tests {
         let limits = AnalysisLimits::default();
         let report = analyze_bytes(
             "notes.txt",
-            "merhaba dünya\nikinci satır\n".as_bytes(),
+            "hello world\nsecond line\n".as_bytes(),
             &limits,
         );
         assert_eq!(report.real_type, "text");

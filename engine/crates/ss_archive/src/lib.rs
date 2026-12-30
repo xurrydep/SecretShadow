@@ -29,7 +29,7 @@ const BOMB_MIN_EXPANDED_BYTES: u64 = 10 * 1024 * 1024;
 
 #[derive(Debug, thiserror::Error, Clone, PartialEq, Eq)]
 pub enum ArchiveError {
-    #[error("arşiv ayrıştırılamadı: {0}")]
+    #[error("could not parse archive: {0}")]
     Parse(String),
 }
 
@@ -145,98 +145,98 @@ struct Spec {
 const S_TRAVERSAL: Spec = Spec {
     rule_id: "archive.path_traversal",
     severity: Severity::High,
-    title: "Arşivde dizin dışına yazma yolu (path traversal)",
-    explanation: "Arşiv girdilerinden biri '..' bileşeni içeriyor ve arşiv açıldığında hedef klasörün dışına dosya yazılmasına yol açabilir (Zip Slip). Girdi adı arşivden çıkarılmadan önce mutlaka doğrulanmalıdır.",
+    title: "Archive path traversal (writes outside target directory)",
+    explanation: "An archive entry contains a '..' component and may write outside the target directory when extracted (Zip Slip). Validate entry names before extraction.",
 };
 const S_ABSOLUTE: Spec = Spec {
     rule_id: "archive.absolute_path",
     severity: Severity::Medium,
-    title: "Arşiv girdisi mutlak yol içeriyor",
-    explanation: "Bir arşiv girdisinin adı sürücü harfi veya kök dizinle başlıyor. Bu tür adlar arşiv açılırken beklenmedik konumlara yazma girişimi için kullanılabilir.",
+    title: "Archive entry contains an absolute path",
+    explanation: "An archive entry name starts with a drive letter or root. Such names can be used to write to unexpected locations during extraction.",
 };
 const S_UNC: Spec = Spec {
     rule_id: "archive.unc_path",
     severity: Severity::Medium,
-    title: "Arşiv girdisi ağ paylaşımı (UNC) yolunu andırıyor",
-    explanation: "Bir arşiv girdisinin adı ağ paylaşımı biçiminde (\\\\sunucu\\paylaşım). Arşiv açma araçları bu yolu yerel bir dosya adı olarak yazabilir veya ağ erişimi tetikleyebilir.",
+    title: "Archive entry resembles a UNC network path",
+    explanation: "An archive entry name looks like a network share path (\\\\server\\share). Extraction tools may treat it as a local name or trigger network access.",
 };
 const S_ADS: Spec = Spec {
     rule_id: "archive.alternative_data_stream",
     severity: Severity::Medium,
-    title: "Arşiv girdisinde alternatif veri akışı (:) işareti",
-    explanation: "Bir arşiv girdisinin adı iki nokta üst üste (:) içeriyor. NTFS alternatif veri akışları (ADS) dosyanın görünen içeriğinin yanında gizli veri saklamak için kullanılabilir.",
+    title: "Archive entry contains alternate data stream (:) marker",
+    explanation: "An archive entry name contains a colon (:). NTFS alternate data streams (ADS) can hide data alongside visible file content.",
 };
 const S_DOUBLE_EXT: Spec = Spec {
     rule_id: "archive.double_extension",
     severity: Severity::High,
-    title: "Arşivde çift uzantılı dosya",
-    explanation: "Bir dosya adı zararsız görünen bir belge uzantısından sonra çalıştırılabilir bir uzantıyla bitiyor (ör. fatura.pdf.exe). Bu, kullanıcıyı dosya türü hakkında yanıltmak için yaygın kullanılan bir tekniktir.",
+    title: "Double-extension file inside archive",
+    explanation: "A file name ends with an executable extension after a benign-looking document extension (e.g. invoice.pdf.exe). This is commonly used to mislead users about file type.",
 };
 const S_EXECUTABLE: Spec = Spec {
     rule_id: "archive.executable_inside",
     severity: Severity::Medium,
-    title: "Arşiv içinde çalıştırılabilir veya script dosya",
-    explanation: "Arşiv çalıştırılabilir (exe, dll, scr...) veya script (ps1, bat, vbs, js...) uzantılı dosyalar içeriyor. Bu dosyalar arşiv açıldığında kendiliğinden çalışmaz; ancak kullanıcı çalıştırırsa etkin olur. Kaynağı bilinmeyen arşivlerde dikkatli olunmalıdır.",
+    title: "Executable or script file inside archive",
+    explanation: "The archive contains executable (exe, dll, scr...) or script (ps1, bat, vbs, js...) files. They do not run automatically on extraction, but become active if executed. Be cautious with unknown sources.",
 };
 const S_MACRO_DOC: Spec = Spec {
     rule_id: "archive.macro_document_inside",
     severity: Severity::High,
-    title: "Arşiv içinde makro etkin Office belgesi",
-    explanation: "Arşiv, makro çalıştırabilen bir Office belgesi (docm, xlsm, pptm ve benzeri) içeriyor. Makrolar belge açıldığında zararlı kod çalıştırmak için kullanılabilir; belge arşivden çıkarılıp ayrıca analiz edilmelidir.",
+    title: "Macro-enabled Office document inside archive",
+    explanation: "The archive contains a macro-capable Office document (docm, xlsm, pptm, etc.). Macros can execute malicious code when opened; extract and analyze separately.",
 };
 const S_LEGACY_OFFICE: Spec = Spec {
     rule_id: "archive.legacy_office_document",
     severity: Severity::Low,
-    title: "Arşiv içinde eski biçim Office belgesi",
-    explanation: "Arşiv eski OLE biçimli bir Office belgesi (.doc/.xls/.ppt) içeriyor. Bu belgeler VBA makrosu barındırabilir; içeriği arşivden çıkarılmadan makro varlığı doğrulanamaz.",
+    title: "Legacy Office document inside archive",
+    explanation: "The archive contains a legacy OLE Office document (.doc/.xls/.ppt). These can carry VBA macros; macro presence cannot be confirmed without extraction.",
 };
 const S_ENCRYPTED: Spec = Spec {
     rule_id: "archive.encrypted_entries",
     severity: Severity::Medium,
-    title: "Arşivde şifreli girdiler var",
-    explanation: "Arşiv girdileri şifrelenmiş. Şifreli içerik bu statik taramada incelenemez; saldırganlar bu yöntemi güvenlik tarayıcılarından kaçınmak için de kullanır. Parola güvenilir bir kanaldan alınmadıysa arşiv açılmamalıdır.",
+    title: "Archive contains encrypted entries",
+    explanation: "Archive entries are encrypted. Encrypted content cannot be inspected by this static scan; attackers also use encryption to evade scanning. Do not open if the password is not from a trusted channel.",
 };
 const S_ENTRY_LIMIT: Spec = Spec {
     rule_id: "archive.entry_limit",
     severity: Severity::Medium,
-    title: "Arşiv girdi sayısı sınırını aştı",
-    explanation: "Arşiv, güvenli inceleme için belirlenen girdi sayısı sınırından fazlasını içeriyor; kalan girdiler taranmadı. Bu durum kötü niyetli bir arşiv (kaynak tüketimi) olabileceği gibi çok büyük meşru bir arşivden de kaynaklanabilir.",
+    title: "Archive entry count limit exceeded",
+    explanation: "The archive contains more entries than the safe inspection limit; remaining entries were not scanned. This may be a resource-exhaustion archive or a large legitimate archive.",
 };
 const S_EXPANDED_LIMIT: Spec = Spec {
     rule_id: "archive.expanded_size_limit",
     severity: Severity::High,
-    title: "Arşiv açıldığında boyut sınırını aşıyor",
-    explanation: "Arşiv girdilerinin bildirilen toplam açılmış boyutu güvenli inceleme sınırını aşıyor veya sıkıştırılmış verinin bildirilen boyuttan fazlasını üretmesi nedeniyle inceleme durduruldu. Bu, zip bombı (decompression bomb) veya aşırı büyük bir arşiv olabilir.",
+    title: "Archive expanded size exceeds limit",
+    explanation: "The total declared expanded size exceeds the safe inspection limit, or inspection stopped because compressed data produced more than declared. This may be a zip bomb or an oversized archive.",
 };
 const S_HIGH_RATIO: Spec = Spec {
     rule_id: "archive.high_compression_ratio",
     severity: Severity::High,
-    title: "Aşırı yüksek sıkıştırma oranı (zip bombı olabilir)",
-    explanation: "Çok küçük sıkıştırılmış veri çok büyük bir açılmış boyuta genişliyor. Bu bir zip bombı (decompression bomb) saldırısına işaret edebilir; güvenlik yazılımlarını veya disk alanını tüketmek için kullanılır. Arşiv otomatik olarak açılmamalıdır.",
+    title: "Extremely high compression ratio (possible zip bomb)",
+    explanation: "Very small compressed data expands to a very large size. This may indicate a zip bomb attack used to exhaust scanners or disk space. Do not extract automatically.",
 };
 const S_NESTED_UNSUPPORTED: Spec = Spec {
     rule_id: "archive.unsupported_format",
     severity: Severity::Low,
-    title: "Desteklenmeyen arşiv biçimi (yalnızca tanıma)",
-    explanation: "Arşiv 7z, RAR, CAB veya ISO gibi bu sürümde içerik listesi çıkarılamayan bir biçimde. Dosya yalnızca tanındı; içeriği taranamadı. Bu bir güvenlik açığı değildir, bilinen bir sınırlamadır.",
+    title: "Unsupported archive format (identification only)",
+    explanation: "The archive format is not content-listable in this version (7z, RAR, CAB, ISO, etc.). The file was identified only; contents were not scanned. This is a known limitation.",
 };
 const S_NESTED_TOO_LARGE: Spec = Spec {
     rule_id: "archive.nested_too_large",
     severity: Severity::Low,
-    title: "İç içe arşiv inceleme boyutunu aştı",
-    explanation: "Bir arşivin içindeki arşiv dosyası, bellekte açılıp incelenebilecek güvenli boyut sınırından büyük. Bu iç arşivin içeriği taranmadı; ayrı olarak çıkarılıp analiz edilebilir.",
+    title: "Nested archive exceeded inspection size limit",
+    explanation: "A nested archive is larger than the safe in-memory inspection limit. Its contents were not scanned; extract and analyze separately.",
 };
 const S_MAX_DEPTH: Spec = Spec {
     rule_id: "archive.max_depth",
     severity: Severity::Low,
-    title: "İç içe arşiv derinlik sınırına ulaşıldı",
-    explanation: "Arşivler yapılandırılmış güvenli iç içe geçme derinliğinden daha fazla katman içeriyor. Daha derin katmanların içeriği taranmadı; bu yapı zararsız olabilir ancak tarayıcıyı yormak için de kullanılabilir.",
+    title: "Nested archive depth limit reached",
+    explanation: "The archive contains more nesting levels than the configured safe depth. Deeper levels were not scanned; this may be benign but can also exhaust scanners.",
 };
 const S_NESTED_UNREADABLE: Spec = Spec {
     rule_id: "archive.nested_unreadable",
     severity: Severity::Low,
-    title: "İç içe arşiv açılamadı",
-    explanation: "Bir arşivin içindeki arşiv dosyası okunamadı (bozuk, şifreli veya desteklenmeyen sıkıştırma yöntemi olabilir). İçeriği taranmadı.",
+    title: "Nested archive could not be opened",
+    explanation: "A nested archive could not be read (corrupted, encrypted, or unsupported compression). Its contents were not scanned.",
 };
 
 // ===========================================================================
@@ -486,7 +486,7 @@ impl<'a> Inspector<'a> {
                     > self.limits.max_expanded_bytes
                 {
                     self.summary.truncated = true;
-                    self.report(S_EXPANDED_LIMIT, format!("iç arşiv {display}"));
+                    self.report(S_EXPANDED_LIMIT, format!("nested archive {display}"));
                     return None;
                 }
                 return Some(kind);
@@ -502,7 +502,7 @@ impl<'a> Inspector<'a> {
             self.report(
                 S_HIGH_RATIO,
                 format!(
-                    "oran ≈ {:.0}:1, açılan {} bayt",
+                    "ratio ~ {:.0}:1, expanded {} bytes",
                     self.max_ratio, self.summary.total_uncompressed_bytes
                 ),
             );
@@ -529,7 +529,7 @@ impl<'a> Inspector<'a> {
 fn clip(text: &str) -> String {
     let mut out: String = text.chars().take(120).collect();
     if text.chars().count() > 120 {
-        out.push('…');
+        out.push_str("...");
     }
     out.replace(['\r', '\n', '\t'], " ")
 }
@@ -574,7 +574,7 @@ fn scan_zip(bytes: &[u8], depth: usize, ins: &mut Inspector) -> Result<(), Archi
             ins.summary.truncated = true;
             ins.report(
                 S_ENTRY_LIMIT,
-                format!("{} girdi sınırı", ins.limits.max_entries),
+                format!("{} entry limit", ins.limits.max_entries),
             );
             break;
         }
@@ -641,7 +641,7 @@ fn scan_tar(bytes: &[u8], depth: usize, ins: &mut Inspector) -> Result<(), Archi
             ins.summary.truncated = true;
             ins.report(
                 S_ENTRY_LIMIT,
-                format!("{} girdi sınırı", ins.limits.max_entries),
+                format!("{} entry limit", ins.limits.max_entries),
             );
             break;
         }
@@ -763,20 +763,20 @@ fn scan_gzip(bytes: &[u8], depth: usize, ins: &mut Inspector) -> Result<(), Arch
         .by_ref()
         .take(cap as u64 + 1)
         .read_to_end(&mut decoded)
-        .map_err(|e| ArchiveError::Parse(format!("gzip açılamadı: {e}")))?;
+        .map_err(|e| ArchiveError::Parse(format!("could not open gzip: {e}")))?;
     if decoded.len() > cap {
         decoded.truncate(cap);
         ins.summary.truncated = true;
         ins.report(
             S_EXPANDED_LIMIT,
-            format!("gzip açılan içerik {cap} baytlık inceleme sınırını aştı"),
+            format!("expanded gzip content exceeded {cap} byte inspection limit"),
         );
     }
 
     let payload_depth = depth + 1;
     let display_name = original_name
         .clone()
-        .unwrap_or_else(|| "(gzip içeriği)".to_string());
+        .unwrap_or_else(|| "(gzip content)".to_string());
     if !decoded.is_empty() {
         if compressed_ratio_exceeds(&decoded, bytes.len(), ins.limits.max_compression_ratio)
             && decoded.len() as u64 >= BOMB_MIN_EXPANDED_BYTES
@@ -784,7 +784,7 @@ fn scan_gzip(bytes: &[u8], depth: usize, ins: &mut Inspector) -> Result<(), Arch
             ins.report(
                 S_HIGH_RATIO,
                 format!(
-                    "gzip oranı ≈ {:.0}:1, açılan {} bayt",
+                    "gzip ratio ~ {:.0}:1, expanded {} bytes",
                     decoded.len() as f64 / bytes.len().max(1) as f64,
                     decoded.len()
                 ),
@@ -822,7 +822,7 @@ fn scan_gzip(bytes: &[u8], depth: usize, ins: &mut Inspector) -> Result<(), Arch
             if !has_pe_name {
                 ins.report(
                     S_EXECUTABLE,
-                    format!("{display_name} (gzip içeriği PE başlığı taşıyor)"),
+                    format!("{display_name} (gzip content contains PE header)"),
                 );
             }
         }
@@ -856,7 +856,7 @@ pub fn analyze_unsupported(format: ArchiveFormat) -> ArchiveAnalysis {
     let mut ins = Inspector::new(format.as_str(), &limits);
     ins.report(
         S_NESTED_UNSUPPORTED,
-        format!("{} arşivi (içerik listesi çıkarılamıyor)", format.as_str()),
+        format!("{} archive (contents could not be listed)", format.as_str()),
     );
     let (summary, findings) = ins.finish();
     ArchiveAnalysis { summary, findings }

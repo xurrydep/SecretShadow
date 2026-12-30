@@ -680,7 +680,7 @@ mod tests {
                 "document",
                 Severity::High,
                 "Makro etkin Office belgesi",
-                "word/vbaProject.bin algilandÃ„Â±",
+                "word/vbaProject.bin detected",
             )
             .with_evidence("word/vbaProject.bin"),
             Finding::new(
@@ -824,7 +824,7 @@ mod tests {
             "file",
             Severity::Info,
             "file-monitor",
-            "Dosya oluÃ…Å¸turuldu",
+            "File created",
             json!({}),
         );
         let event_id = db.insert_file_event(file_id, &event).unwrap();

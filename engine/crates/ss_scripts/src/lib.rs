@@ -177,8 +177,8 @@ pub fn analyze(bytes: &[u8], extension: Option<&str>) -> ScriptAnalysis {
         push(
             "script.powershell_encoded_command",
             Severity::High,
-            "PowerShell kodlanmış komut parametresi",
-            "Komut satırı PowerShell'i Base64 ile kodlanmış bir komutu çalıştırmak için çağırıyor (-EncodedCommand). Bu yöntem komutun ne yaptığını gizlemek için kullanılır.",
+            "PowerShell encoded command parameter",
+            "The command line invokes PowerShell to run a Base64-encoded command (-EncodedCommand). This technique hides what the command does.",
             line_excerpt(text, m.start(), m.end()),
         );
         if let Some(caps) = PS_ENCODED_B64.captures(m.as_str())
@@ -186,23 +186,23 @@ pub fn analyze(bytes: &[u8], extension: Option<&str>) -> ScriptAnalysis {
         {
             let decoded_text = decode_payload_text(&decoded);
             let evidence = format!(
-                "çözülen komut: {}",
+                "decoded command: {}",
                 truncate_chars(decoded_text.trim(), 220)
             );
             if DECODED_SUSPICIOUS.is_match(&decoded_text) {
                 push(
                     "script.encoded_command_payload",
                     Severity::High,
-                    "Kodlanmış komut indirme/çalıştırma içeriyor",
-                    "Base64 ile kodlanmış PowerShell komutu çözüldüğünde indirme, gizli pencere veya dinamik çalıştırma gibi şüpheli ifadeler içeriyor.",
+                    "Decoded command contains download/execution behavior",
+                    "When decoded, the Base64 PowerShell command contains suspicious patterns such as download, hidden window, or dynamic execution.",
                     evidence,
                 );
             } else {
                 push(
                     "script.encoded_command_payload",
                     Severity::Medium,
-                    "Kodlanmış PowerShell komutu çözüldü",
-                    "Kodlanmış komut çözüldü; içerik şüpheli anahtar kelimeler içermiyor olsa da kodlama kullanımı başlı başına inceleme gerektirir.",
+                    "Encoded PowerShell command decoded",
+                    "The encoded command was decoded; even without suspicious keywords, the use of encoding warrants review.",
                     evidence,
                 );
             }
@@ -214,8 +214,8 @@ pub fn analyze(bytes: &[u8], extension: Option<&str>) -> ScriptAnalysis {
         push(
             "script.pipe_to_shell",
             Severity::High,
-            "İndirilen içeriğin doğrudan kabuğa aktarılması",
-            "Bir komut, ağdan indirilen veya üretilen içeriği bir yorumlayıcıya (PowerShell, cmd, bash) boru hattıyla aktarıyor. Bu klasik bir 'indir ve çalıştır' tekniğidir.",
+            "Downloaded content piped directly to shell",
+            "A command pipes downloaded or generated content directly to an interpreter (PowerShell, cmd, bash). This is a classic download-and-execute technique.",
             line_excerpt(text, m.start(), m.end()),
         );
     }
@@ -223,8 +223,8 @@ pub fn analyze(bytes: &[u8], extension: Option<&str>) -> ScriptAnalysis {
         push(
             "script.lolbin_abuse",
             Severity::High,
-            "Sistem aracı kötüye kullanımı (LOLBin)",
-            "Certutil, mshta, regsvr32, rundll32 veya wmic gibi imzalı Windows araçları dosya indirmek ya da kod çalıştırmak için kullanılıyor. Bu araçlar güvenilir oldukları için saldırganlar tarafından sıkça kötüye kullanılır.",
+            "System tool abuse (LOLBin)",
+            "Signed Windows tools such as certutil, mshta, regsvr32, rundll32, or wmic are being used to download files or execute code. These trusted tools are often abused by attackers.",
             line_excerpt(text, m.start(), m.end()),
         );
     }
@@ -232,8 +232,8 @@ pub fn analyze(bytes: &[u8], extension: Option<&str>) -> ScriptAnalysis {
         push(
             "script.download",
             Severity::Medium,
-            "Ağdan içerik indirme çağrısı",
-            "Script ağdan içerik indiren bir işlev çağırıyor (WebClient, Invoke-WebRequest, BITS vb.). Meşru yükleme scriptleri de bunu kullanabilir; indirilen adres ve sonraki adımlar kontrol edilmelidir.",
+            "Network content download call",
+            "The script calls a function that downloads content from the network (WebClient, Invoke-WebRequest, BITS, etc.). Legitimate installers use this too; verify the URL and next steps.",
             line_excerpt(text, m.start(), m.end()),
         );
     }
@@ -241,8 +241,8 @@ pub fn analyze(bytes: &[u8], extension: Option<&str>) -> ScriptAnalysis {
         push(
             "script.execution_policy_bypass",
             Severity::Medium,
-            "PowerShell çalıştırma ilkesini atlatma",
-            "Komut, PowerShell çalıştırma ilkesini (ExecutionPolicy) atlatmak için Bypass veya Unrestricted değerini kullanıyor. Bu, imzasız scriptlerin çalıştırılmasını kolaylaştırır.",
+            "PowerShell execution policy bypass",
+            "The command uses Bypass or Unrestricted to bypass PowerShell execution policy. This makes running unsigned scripts easier.",
             line_excerpt(text, m.start(), m.end()),
         );
     }
@@ -250,8 +250,8 @@ pub fn analyze(bytes: &[u8], extension: Option<&str>) -> ScriptAnalysis {
         push(
             "script.hidden_window",
             Severity::Medium,
-            "Gizli pencerede çalıştırma",
-            "Bir işlem gizli pencere stiliyle başlatılıyor (-WindowStyle Hidden). Kullanıcının fark etmemesi için kullanılan yaygın bir tekniktir.",
+            "Hidden window execution",
+            "A process is started with a hidden window (-WindowStyle Hidden). Commonly used to avoid user attention.",
             line_excerpt(text, m.start(), m.end()),
         );
     }
@@ -259,8 +259,8 @@ pub fn analyze(bytes: &[u8], extension: Option<&str>) -> ScriptAnalysis {
         push(
             "script.dynamic_execution",
             Severity::Medium,
-            "Dinamik kod çalıştırma",
-            "Script, metni çalışma anında kod olarak yorumlayan bir işlev kullanıyor (Invoke-Expression/iex, eval, Execute). Bu, zararlı kodun gizlenmesini ve dinamik olarak üretilmesini sağlar.",
+            "Dynamic code execution",
+            "The script uses a function that interprets text as code at runtime (Invoke-Expression/iex, eval, Execute). This enables hiding and dynamically generating malicious code.",
             line_excerpt(text, m.start(), m.end()),
         );
     }
@@ -268,8 +268,8 @@ pub fn analyze(bytes: &[u8], extension: Option<&str>) -> ScriptAnalysis {
         push(
             "script.base64_decode",
             Severity::Low,
-            "Base64 çözme çağrısı",
-            "Script Base64 kodlu veriyi çözüyor (FromBase64String/atob). Gizlenmiş komut veya ikili veri taşımak için kullanılabilir.",
+            "Base64 decode call",
+            "The script decodes Base64 data (FromBase64String/atob). This can be used to carry hidden commands or binary payloads.",
             line_excerpt(text, m.start(), m.end()),
         );
     }
@@ -279,8 +279,8 @@ pub fn analyze(bytes: &[u8], extension: Option<&str>) -> ScriptAnalysis {
         push(
             "script.persistence_command",
             Severity::Medium,
-            "Kalıcılık kurma komutu",
-            "Script zamanlanmış görev, servis veya otomatik başlatma (Run) kaydı oluşturuyor. Bu, programın her oturum açılışında tekrar çalışmasını sağlar.",
+            "Persistence setup command",
+            "The script creates a scheduled task, service, or autorun (Run) entry. This makes the program run again at every logon.",
             line_excerpt(text, m.start(), m.end()),
         );
     }
@@ -288,8 +288,8 @@ pub fn analyze(bytes: &[u8], extension: Option<&str>) -> ScriptAnalysis {
         push(
             "script.defense_evasion",
             Severity::High,
-            "Güvenlik kayıtlarını silme / kurtarmayı engelleme",
-            "Script gölge kopyalarını, yedekleri veya olay günlüklerini siliyor ya da kurtarma ayarlarını değiştiriyor. Bu davranış fidye yazılımı ve saldırgan temizliğinde yaygındır.",
+            "Security log deletion / recovery inhibition",
+            "The script deletes shadow copies, backups, or event logs, or changes recovery settings. This behavior is common in ransomware and attacker cleanup.",
             line_excerpt(text, m.start(), m.end()),
         );
     }
@@ -297,8 +297,8 @@ pub fn analyze(bytes: &[u8], extension: Option<&str>) -> ScriptAnalysis {
         push(
             "script.credential_access",
             Severity::High,
-            "Kimlik bilgisi toplama aracı/işlemi",
-            "Script kimlik bilgisi toplamak için kullanılan araç veya yöntemlere (Mimikatz, LSASS bellek dökümü, SAM/SYSTEM kayıt defteri kovanı) işaret ediyor.",
+            "Credential harvesting tool/activity",
+            "The script references tools or methods used to collect credentials (Mimikatz, LSASS memory dump, SAM/SYSTEM registry hives).",
             line_excerpt(text, m.start(), m.end()),
         );
     }
@@ -308,8 +308,8 @@ pub fn analyze(bytes: &[u8], extension: Option<&str>) -> ScriptAnalysis {
         push(
             "script.activex_object",
             Severity::Medium,
-            "ActiveX/COM nesnesi oluşturma",
-            "Script WScript.Shell, Shell.Application, XMLHTTP veya benzeri bir COM nesnesi oluşturuyor. Bu nesneler komut çalıştırmak veya ağ istekleri yapmak için kullanılabilir.",
+            "ActiveX/COM object creation",
+            "The script creates a COM object such as WScript.Shell, Shell.Application, or XMLHTTP. These objects can be used to execute commands or make network requests.",
             line_excerpt(text, m.start(), m.end()),
         );
     }
@@ -321,8 +321,8 @@ pub fn analyze(bytes: &[u8], extension: Option<&str>) -> ScriptAnalysis {
         push(
             "script.obfuscation_backticks",
             Severity::Low,
-            "Ters tırnak kaçışlarıyla gizleme",
-            "Script, komut adlarını bölmek için PowerShell ters tırnak (backtick) kaçışlarını yoğun biçimde kullanıyor. Bu, statik imza ve anahtar kelime eşleşmelerinden kaçınmak için kullanılır.",
+            "Obfuscation with backtick escapes",
+            "The script heavily uses PowerShell backtick escapes to break up command names. This is used to evade static signatures and keyword matching.",
             line_excerpt(text, first.start(), first.end()),
         );
     }
@@ -333,8 +333,8 @@ pub fn analyze(bytes: &[u8], extension: Option<&str>) -> ScriptAnalysis {
         push(
             "script.obfuscation_charcodes",
             Severity::Medium,
-            "Karakter kodlarıyla metin oluşturma",
-            "Script komut metnini [char]/Chr kodlarından birleştirerek oluşturuyor. Bu, komutların düz metin olarak görünmesini engellemek için kullanılan yaygın bir gizleme tekniğidir.",
+            "Text construction from character codes",
+            "The script builds command text by combining [char]/Chr codes. This is a common obfuscation technique to prevent commands from appearing as plain text.",
             line_excerpt(text, start, end),
         );
     }
@@ -353,9 +353,9 @@ pub fn analyze(bytes: &[u8], extension: Option<&str>) -> ScriptAnalysis {
                     push(
                         "script.embedded_executable",
                         Severity::High,
-                        "Base64 içinde gizlenmiş çalıştırılabilir (PE)",
-                        "Uzun bir Base64 bloğu çözüldüğünde PE (Windows çalıştırılabilir) başlığı ortaya çıkıyor. Script bir programı metin içine gömülü olarak taşıyor ve çalışma anında bırakıyor olabilir.",
-                        format!("Base64 blok ({} karakter) → PE başlığı", token.len()),
+                        "Executable (PE) hidden inside Base64",
+                        "When decoded, a long Base64 block reveals a PE (Windows executable) header. The script may be carrying an embedded program and dropping it at runtime.",
+                        format!("Base64 block ({} chars) -> PE header", token.len()),
                     );
                 }
             } else if !long_blob_reported && token.len() >= 400 {
@@ -370,10 +370,10 @@ pub fn analyze(bytes: &[u8], extension: Option<&str>) -> ScriptAnalysis {
                     push(
                         "script.long_encoded_blob",
                         Severity::Low,
-                        "Uzun Base64 bloğu",
-                        "Script içinde uzun bir Base64 kodlu metin bloğu var. Gizlenmiş komut veya yapılandırma olabilir; içerik çözülerek incelenmelidir.",
+                        "Long Base64 block",
+                        "The script contains a long Base64-encoded text block. It may be a hidden command or configuration; decode and inspect the content.",
                         format!(
-                            "{} karakter → {}",
+                            "{} karakter -> {}",
                             token.len(),
                             truncate_chars(&preview, 160)
                         ),
@@ -401,8 +401,8 @@ pub fn analyze(bytes: &[u8], extension: Option<&str>) -> ScriptAnalysis {
         push(
             "script.raw_ip_url",
             Severity::Medium,
-            "Doğrudan IP adresine bağlantı",
-            "Script alan adı yerine doğrudan bir IP adresine HTTP(S) bağlantısı kuruyor. Bu, alan adı tabanlı engellemeleri aşmak ve izini gizlemek için kullanılabilir.",
+            "Direct connection to IP address",
+            "The script makes an HTTP(S) connection directly to an IP address instead of a domain. This can be used to bypass domain-based blocking and hide origin.",
             line_excerpt(text, m.start(), m.end()),
         );
     }
@@ -414,8 +414,8 @@ pub fn analyze(bytes: &[u8], extension: Option<&str>) -> ScriptAnalysis {
         push(
             "script.registry_autorun",
             Severity::Medium,
-            "Kayıt defteri otomatik başlatma anahtarı",
-            "Kayıt defteri dosyası otomatik başlatma (Run/RunOnce/Winlogon/IFEO) anahtarlarını değiştiriyor. Bu anahtarlar her oturum açılışında program çalıştırmak için kullanılır.",
+            "Registry autorun key",
+            "The registry file modifies autorun keys (Run/RunOnce/Winlogon/IFEO). These keys are used to run programs at every logon.",
             m.as_str().trim().to_string(),
         );
     }
@@ -492,7 +492,7 @@ fn truncate_chars(text: &str, max_chars: usize) -> String {
         .collect();
     let mut out: String = cleaned.chars().take(max_chars).collect();
     if cleaned.chars().count() > max_chars {
-        out.push('…');
+        out.push_str("...");
     }
     out
 }

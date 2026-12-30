@@ -281,8 +281,8 @@ pub fn assess_with_case_bonus(base: &RiskAssessment, case_bonus: u8) -> RiskAsse
         &mut 0,
         factor(
             "risk.correlation_bonus",
-            "Korelasyon kaynaklı ek risk",
-            "Aynı dosya veya klasörde kısa süre içinde gözlenen ilişkili analizler/olaylar bu ek puanı oluşturdu. Zamansal ilişki, birlikte çalıştırma kanıtı değildir.",
+            "Correlation-based additional risk",
+            "Related analyses/events observed for the same file or folder within a short window produced this bonus. Temporal proximity is not proof of execution.",
             bonus,
             None,
         ),
@@ -311,21 +311,21 @@ fn finish(score: u16, mut factors: Vec<RiskFactor>, truncated_analysis: bool) ->
     let level = level_for_score(score);
     let level_text = match level {
         Severity::Info => "info",
-        Severity::Low => "düşük",
+        Severity::Low => "low",
         Severity::Medium => "medium",
-        Severity::High => "yüksek",
+        Severity::High => "high",
         Severity::Critical => "critical",
     };
     let mut rationale = if score == 0 {
-        "Risk puanı 0/100 (bilgi): Önemli bir gösterge bulunmadı.".to_string()
+        "Risk score 0/100 (info): no significant indicators found.".to_string()
     } else {
         let top = factors.first();
         let mut text = format!(
-            "Risk puanı {score}/100 ({level_text}): {} etken katkıda bulundu.",
+            "Risk score {score}/100 ({level_text}): {} contributing factor(s).",
             factors.iter().filter(|f| f.points > 0).count()
         );
         if let Some(f) = top {
-            text.push_str(&format!(" En yüksek katkı: {} (+{}).", f.title, f.points));
+            text.push_str(&format!(" Top contributor: {} (+{}).", f.title, f.points));
         }
         text
     };
@@ -383,7 +383,7 @@ mod tests {
     }
 
     fn finding(rule: &str, severity: Severity) -> Finding {
-        Finding::new(rule, "analiz", severity, "Başlık", "Açıklama").with_evidence("kanıt")
+        Finding::new(rule, "analysis", severity, "Title", "Description").with_evidence("evidence")
     }
 
     #[test]
@@ -428,7 +428,7 @@ mod tests {
                 .iter()
                 .any(|f| f.rule_id == "risk.double_extension")
         );
-        assert!(a.rationale.contains("Risk puanı"));
+        assert!(a.rationale.contains("Risk score"));
     }
 
     #[test]

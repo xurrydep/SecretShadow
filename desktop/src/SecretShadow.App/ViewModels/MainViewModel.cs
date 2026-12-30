@@ -800,18 +800,21 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
     {
         if (seconds < 0)
         {
-            return "ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â";
+            return "-";
         }
 
         var span = TimeSpan.FromSeconds(seconds);
         if (span.TotalHours >= 1)
         {
-            return $"{(int)span.TotalHours} sa {span.Minutes} dk {span.Seconds} sn";
+            return $"{(int)span.TotalHours}h {span.Minutes}m {span.Seconds}s";
         }
 
-        return span.TotalMinutes >= 1
-            ? $"{span.Minutes} dk {span.Seconds} sn"
-            : $"{span.Seconds} sn";
+        if (span.TotalMinutes >= 1)
+        {
+            return $"{span.Minutes}m {span.Seconds}s";
+        }
+
+        return $"{span.Seconds}s";
     }
 
     private static string FormatBytes(long bytes)

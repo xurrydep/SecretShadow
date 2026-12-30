@@ -93,8 +93,8 @@ mod tests {
             "script.test",
             "script",
             Severity::Medium,
-            "Başlık",
-            "Açıklama",
+            "Title",
+            "Description",
         )
         .with_evidence("x".repeat(1000));
         let v = serde_json::to_value(&f).unwrap();

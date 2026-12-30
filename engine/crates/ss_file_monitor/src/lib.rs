@@ -4,11 +4,11 @@
 //!
 //! ```text
 //! OS watcher (notify::RecommendedWatcher, recursive)
-//!        │  callback (bounded std::sync::mpsc::sync_channel, try_send)
-//!        ▼
+//!        |  callback (bounded std::sync::mpsc::sync_channel, try_send)
+//!        v
 //! debounce thread (coalesces rapid create/modify bursts per path)
-//!        │  try_send on a bounded tokio::sync::mpsc channel (drops + counts
-//!        ▼  overflow instead of blocking the OS watcher)
+//!        |  try_send on a bounded tokio::sync::mpsc channel (drops + counts
+//!        v  overflow instead of blocking the OS watcher)
 //! consumer (ss_service analysis worker)
 //! ```
 //!

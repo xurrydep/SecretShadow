@@ -89,11 +89,11 @@ pub struct EngineConfig {
 pub struct ProcessMonitoringConfig {
     /// Enables bounded process snapshot polling.
     pub enabled: bool,
-    /// Interval between snapshots (1000–60000 ms).
+    /// Interval between snapshots (1000-60000 ms).
     pub poll_interval_ms: u64,
     /// Include system processes (PID 0/4, System, etc.).
     pub include_system: bool,
-    /// Maximum processes retained per snapshot (100–10000).
+    /// Maximum processes retained per snapshot (100-10000).
     pub max_processes: usize,
 }
 

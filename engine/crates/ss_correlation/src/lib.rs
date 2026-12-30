@@ -125,50 +125,50 @@ impl Default for CorrelationOptions {
 const R_RAPID_CHANGES: RuleSpec = RuleSpec {
     rule_id: "corr.rapid_changes",
     severity: Severity::Medium,
-    title: "Kısa sürede tekrarlanan dosya değişiklikleri",
-    explanation: "Aynı dosya için kısa bir zaman penceresinde birden çok oluşturma/değiştirme olayı gözlendi. Bu davranış zararsız otomasyon olabileceği gibi hızlı dosya yazma zinciri de olabilir; kaynak doğrulanmalıdır.",
+    title: "Rapid repeated file changes",
+    explanation: "Multiple create/modify events were observed for the same file within a short time window. This may be benign automation or a rapid write chain; verify the source.",
 };
 const R_REPEATED_HIGH: RuleSpec = RuleSpec {
     rule_id: "corr.repeated_high_findings",
     severity: Severity::High,
-    title: "Aynı dosyada yinelenen yüksek önemli bulgular",
-    explanation: "Aynı dosya birden fazla kez analiz edildi ve en az iki analizde yüksek veya kritik bulgu üretildi. Dosya içeriği değişmiş olabilir; her analiz ayrıca incelenmelidir.",
+    title: "Repeated high-severity findings for the same file",
+    explanation: "The same file was analyzed multiple times and at least two analyses produced high or critical findings. File content may have changed; review each analysis.",
 };
 const R_DOUBLE_EXT_EXEC: RuleSpec = RuleSpec {
     rule_id: "corr.double_ext_execution",
     severity: Severity::Medium,
-    title: "Çift uzantılı veya uzantı uyuşmazlıklı çalıştırılabilir",
-    explanation: "Dosyanın görünen adı zararsız bir belgeyi andırırken gerçek biçimi veya analiz bulguları çalıştırılabilir içeriğe işaret ediyor. Kullanıcıyı yanıltmak için kullanılabilecek bir tekniktir.",
+    title: "Double-extension or extension-mismatch executable",
+    explanation: "The file name looks like a benign document while the real type or analysis findings indicate executable content. This can be used to mislead users.",
 };
 const R_ARCHIVE_TO_EXEC: RuleSpec = RuleSpec {
     rule_id: "corr.archive_to_executable",
     severity: Severity::High,
-    title: "Arşiv sonrası aynı klasörde çalıştırılabilir dosya",
-    explanation: "Bir arşiv analizini kısa süre sonra aynı klasörde çalıştırılabilir veya script dosya analizi izledi. Arşivden çıkarılan bir dosyanın çalıştırılması olasılığı açısından incelenmelidir; otomatik çalıştırma kanıtı değildir.",
+    title: "Executable file in same folder after archive activity",
+    explanation: "An archive analysis was followed shortly by an executable or script analysis in the same folder. Review for possible extracted-file execution; this is not proof of automatic execution.",
 };
 const R_ENCODED_CHAIN: RuleSpec = RuleSpec {
     rule_id: "corr.encoded_script_chain",
     severity: Severity::High,
-    title: "Kodlanmış komut içeren senaryo ile zincirleme dosya",
-    explanation: "Kodlanmış komut veya benzeri senaryo göstergesi taşıyan bir dosyayla aynı klasörde kısa süre içinde başka bir senaryo/çalıştırılabilir dosya görüldü. İlişki zamansaldır; birlikte çalıştırıldıkları kanıtlanmaz.",
+    title: "Script chain with encoded-command indicator",
+    explanation: "A file with encoded-command/script indicators was followed shortly by another script/executable in the same folder. The relationship is temporal, not proof of co-execution.",
 };
 const R_SUSPICIOUS_BUNDLE: RuleSpec = RuleSpec {
     rule_id: "corr.suspicious_bundle",
     severity: Severity::Medium,
-    title: "Aynı klasörde çoklu riskli dosya yoğunluğu",
-    explanation: "Aynı klasörde kısa süre içinde birden çok dosya orta ve üzeri risk puanı aldı. Toplu indirme/ayıştırma gibi meşru nedenler de olabilir; bağlamla değerlendirilmelidir.",
+    title: "Multiple risky files in the same folder",
+    explanation: "Multiple files in the same folder received medium-or-higher risk scores within a short window. This may be benign bulk download/extraction; evaluate with context.",
 };
 const R_PROCESS_EXECUTED_FILE: RuleSpec = RuleSpec {
     rule_id: "corr.process_executed_analyzed_file",
     severity: Severity::Medium,
-    title: "Analiz edilen dosya bir süreç görüntüsü olarak gözlendi",
-    explanation: "Kullanıcı modu süreç anlık görüntüsünde, daha önce analiz edilmiş bir dosyanın yolu çalışan süreç görüntüsü olarak görüldü. Bu zamansal/yol eşleşmesidir; dosyanın o süreç tarafından başlatıldığını kanıtlamaz.",
+    title: "Analyzed file observed as a process image",
+    explanation: "In a user-mode process snapshot, a previously analyzed file path was observed as a running process image. This is a temporal/path match, not proof the file was launched by that process.",
 };
 const R_PROCESS_USER_WRITABLE_IMAGE: RuleSpec = RuleSpec {
     rule_id: "corr.process_user_writable_image",
     severity: Severity::High,
-    title: "Kullanıcı yazılabilir konumdan çalışan süreç görüntüsü",
-    explanation: "Çalışan bir sürecin görüntü yolu İndirilenler/Masaüstü/Geçici/AppData/Public gibi kullanıcı yazılabilir bir klasörde ve aynı dosya orta ve üzeri risk puanı almış. Kaynağın doğrulanması önerilir.",
+    title: "Process image running from a user-writable location",
+    explanation: "A running process image is in a user-writable folder (Downloads/Desktop/Temp/AppData/Public) and the same file has a medium-or-higher risk score. Source verification is recommended.",
 };
 
 /// Correlates bounded analyses, file events and processes into explainable cases.
@@ -228,7 +228,7 @@ pub fn correlate(
             bucket.add(
                 R_REPEATED_HIGH,
                 12,
-                Some(format!("{high_analyses} yüksek/kritik analiz")),
+                Some(format!("{high_analyses} high/critical analyses")),
             );
         }
         let has_disguise = bucket.analyses.iter().any(|a| {
@@ -633,7 +633,7 @@ mod tests {
     }
 
     fn finding(rule_id: &str, severity: Severity) -> Finding {
-        Finding::new(rule_id, "test", severity, "Başlık", "Açıklama")
+        Finding::new(rule_id, "test", severity, "Title", "Description")
     }
 
     #[test]

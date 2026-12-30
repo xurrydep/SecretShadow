@@ -250,15 +250,15 @@ mod tests {
                 "file.extension_mismatch",
                 "magic",
                 Severity::Medium,
-                "Uzantı",
-                "Açıklama",
+                "Extension",
+                "Description",
             ),
             Finding::new(
                 "file.high_entropy",
                 "hash",
                 Severity::Low,
                 "Entropi",
-                "Açıklama",
+                "Description",
             ),
         ];
         let details = serde_json::json!({});

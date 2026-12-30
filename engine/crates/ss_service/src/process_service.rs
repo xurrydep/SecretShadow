@@ -1,7 +1,7 @@
 //! Stage 5 process monitor service.
 //!
 //! Bridges the bounded `ss_process` polling thread into the Tokio runtime,
-//! persists process snapshots/events to SQLite and refreshes process–file
+//! persists process snapshots/events to SQLite and refreshes process-file
 //! correlation. No kernel driver, no command lines, no remediation.
 
 use std::sync::Arc;
@@ -234,8 +234,8 @@ mod tests {
             "file.extension_mismatch",
             "magic",
             Severity::Medium,
-            "Uzantı",
-            "Açıklama",
+            "Extension",
+            "Description",
         )];
         let details = json!({});
         let analysis_id = db

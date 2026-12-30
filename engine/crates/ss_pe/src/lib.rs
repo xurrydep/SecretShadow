@@ -17,7 +17,7 @@ const MAX_SECTIONS: usize = 64;
 /// Errors returned when a file cannot be parsed as PE at all.
 #[derive(Debug, thiserror::Error)]
 pub enum PeError {
-    #[error("PE ayrıştırma hatası: {0}")]
+    #[error("PE parse error: {0}")]
     Parse(String),
 }
 
@@ -258,8 +258,8 @@ pub fn analyze(bytes: &[u8]) -> Result<PeAnalysis, PeError> {
                     "pe.high_entropy_section",
                     "pe",
                     Severity::Medium,
-                    "Yüksek entropili bölüm",
-                    "Bu bölümün içeriği neredeyse rastgele görünüyor; paketlenmiş veya şifrelenmiş kod olabilir. Tek başına zararlı olduğunu kanıtlamaz.",
+                    "High-entropy section",
+                    "The section content looks nearly random; it may contain packed or encrypted code. This alone is not proof of malice.",
                 )
                 .with_evidence(format!("{name}: entropi {entropy:.2}, {size} bayt")),
             );
@@ -270,8 +270,8 @@ pub fn analyze(bytes: &[u8]) -> Result<PeAnalysis, PeError> {
                     "pe.rwx_section",
                     "pe",
                     Severity::High,
-                    "Yazılabilir ve çalıştırılabilir bölüm",
-                    "Bölüm hem yazılabilir hem çalıştırılabilir (RWX). Bu, kendi kendini değiştiren kod veya bellek içi kod enjeksiyonu için kullanılan güçlü bir şüphe göstergesidir.",
+                    "Writable and executable section",
+                    "The section is both writable and executable (RWX). This is a strong suspicious indicator for self-modifying code or in-memory code injection.",
                 )
                 .with_evidence(format!("{name}: {:#010x}", section.characteristics)),
             );
@@ -283,8 +283,8 @@ pub fn analyze(bytes: &[u8]) -> Result<PeAnalysis, PeError> {
                     "pe.packed_section_name",
                     "pe",
                     Severity::Medium,
-                    "Paketleyici bölüm adı",
-                    "Bölüm adı bilinen bir paketleyiciye (UPX, Themida, VMProtect vb.) işaret ediyor. Paketlenmiş dosyalar statik incelemeyi zorlaştırmak için kullanılır.",
+                    "Packer section name",
+                    "The section name points to a known packer (UPX, Themida, VMProtect, etc.). Packed files are used to hinder static analysis.",
                 )
                 .with_evidence(&name),
             );
@@ -295,8 +295,8 @@ pub fn analyze(bytes: &[u8]) -> Result<PeAnalysis, PeError> {
                     "pe.section_name_anomaly",
                     "pe",
                     Severity::Low,
-                    "Olağan dışı bölüm adı",
-                    "Bir bölümün adı boş veya yazdırılamaz karakterler içeriyor; bu durum başlıkta oynanmış olabileceğini gösterir.",
+                    "Unusual section name",
+                    "A section name is empty or contains non-printable characters; this may indicate header tampering.",
                 )
                 .with_evidence(format!("{name:?}")),
             );
@@ -322,8 +322,8 @@ pub fn analyze(bytes: &[u8]) -> Result<PeAnalysis, PeError> {
                 "pe.entrypoint_outside_sections",
                 "pe",
                 Severity::Medium,
-                "Giriş noktası hiçbir bölümün içinde değil",
-                "Çalıştırma giriş noktası (entry point) bölüm tablosundaki hiçbir bölüme denk gelmiyor. Bu genellikle bozuk veya kasıtlı olarak değiştirilmiş bir başlığa işaret eder.",
+                "Entry point is not inside any section",
+                "The execution entry point does not map to any section in the section table. This usually indicates a corrupted or intentionally modified header.",
             )
             .with_evidence(format!("entry RVA {entry_rva:#x}")),
         );
@@ -356,8 +356,8 @@ pub fn analyze(bytes: &[u8]) -> Result<PeAnalysis, PeError> {
         INJECTION_APIS,
         "pe.import_process_injection",
         Severity::High,
-        "Süreç enjeksiyonu API'leri",
-        "İçe aktarılan işlevler başka süreçlere kod yazma veya uzaktan iş parçacığı başlatma yeteneği veriyor. Zararlı yazılımlarda yaygın olmakla birlikte hata ayıklayıcı ve güvenlik araçları da bu API'leri kullanabilir.",
+        "Process injection APIs",
+        "Imported functions allow writing code into other processes or starting remote threads. Common in malware, but debuggers and security tools may also use these APIs.",
     );
     check_import_group(
         &mut findings,
@@ -365,8 +365,8 @@ pub fn analyze(bytes: &[u8]) -> Result<PeAnalysis, PeError> {
         DOWNLOAD_APIS,
         "pe.import_download",
         Severity::Medium,
-        "Ağ üzerinden dosya indirme API'leri",
-        "İçe aktarılan işlevler internetten içerik indirebilir. Meşru güncelleyiciler de bu API'leri kullanır; indirme davranışı diğer göstergelerle birlikte değerlendirilmelidir.",
+        "File download/network APIs",
+        "Imported functions can download content from the internet. Legitimate updaters also use these APIs; evaluate download behavior with other indicators.",
     );
     check_import_group(
         &mut findings,
@@ -375,7 +375,7 @@ pub fn analyze(bytes: &[u8]) -> Result<PeAnalysis, PeError> {
         "pe.import_input_capture",
         Severity::Medium,
         "Klavye/fare izleme veya kanca API'leri",
-        "İçe aktarılan işlevler tuş vuruşlarını izleyebilir veya sistem genelinde pencere kancası kurabilir. Bu, kimlik bilgisi hırsızlığında kullanılan bir tekniktir.",
+        "Imported functions can monitor keystrokes or install system-wide hooks. This technique is used in credential theft.",
     );
     check_import_group(
         &mut findings,
@@ -383,8 +383,8 @@ pub fn analyze(bytes: &[u8]) -> Result<PeAnalysis, PeError> {
         SHELL_LOAD_APIS,
         "pe.import_shell_load",
         Severity::Low,
-        "Dinamik yükleme / kabuk başlatma API'leri",
-        "İçe aktarılan işlevler çalışma anında kitaplık yükleyebilir veya başka bir program başlatabilir. Birçok meşru programda bulunur; bilgi amaçlıdır.",
+        "Dynamic loading / shell execution APIs",
+        "Imported functions can load libraries at runtime or launch other programs. Common in legitimate software; informational.",
     );
 
     if imported_functions == 0 && !pe.exports.is_empty() {
@@ -407,8 +407,8 @@ pub fn analyze(bytes: &[u8]) -> Result<PeAnalysis, PeError> {
                 "pe.overlay_data",
                 "pe",
                 Severity::Low,
-                "Bölümlerin sonunda ek veri (overlay)",
-                "Dosyanın son bölümünden sonra PE yapısına dahil olmayan veri bulunuyor. Bu bazen kurulum arşivi veya dijital imza için normaldir; ancak gizlenmiş ikinci bir dosya da olabilir.",
+                "Extra data after sections (overlay)",
+                "Data exists after the last PE section that is not part of the PE structure. This can be normal for installers or digital signatures, but may also hide a second file.",
             )
             .with_evidence(format!("{overlay_size} bayt ek veri")),
         );
@@ -431,8 +431,8 @@ pub fn analyze(bytes: &[u8]) -> Result<PeAnalysis, PeError> {
                 "pe.timestamp_anomaly",
                 "pe",
                 Severity::Low,
-                "Olağan dışı derleme zaman damgası",
-                "PE başlığındaki derleme zaman damgası gerçekçi bir tarihe karşılık gelmiyor (1970-1980 arası veya NULL). Bu, sahte zaman damgası veya üretim aracı kaynaklı olabilir.",
+                "Unusual build timestamp",
+                "The PE header build timestamp does not map to a realistic date (1970-1980 or NULL). This may be a fake timestamp or toolchain artifact.",
             )
             .with_evidence(format!("TimeDateStamp={timestamp}")),
         );

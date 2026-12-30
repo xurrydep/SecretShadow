@@ -37,7 +37,7 @@ const MAX_ZIP_ENTRIES: usize = 20_000;
 
 #[derive(Debug, thiserror::Error, Clone, PartialEq, Eq)]
 pub enum DocError {
-    #[error("belge ayrıştırılamadı: {0}")]
+    #[error("could not parse document: {0}")]
     Parse(String),
 }
 
@@ -241,7 +241,7 @@ pub fn analyze_ooxml(bytes: &[u8]) -> Result<OoxmlAnalysis, DocError> {
                 "document",
                 Severity::High,
                 "Office belgesinde VBA makrosu",
-                "Belge, içinde VBA makro projesi (vbaProject.bin) taşıyor. Makrolar belge açıldığında çalışabilir ve dosya indirme, komut çalıştırma gibi işlemler yapabilir. Belgenin güvenilir bir kaynaktan gelip gelmediği doğrulanmalıdır.",
+                "The document contains a VBA macro project (vbaProject.bin). Macros can run when opened and may download files or execute commands. Verify the source is trusted.",
             )
             .with_evidence(macro_parts.iter().take(3).cloned().collect::<Vec<_>>().join(", ")),
         );
@@ -253,9 +253,9 @@ pub fn analyze_ooxml(bytes: &[u8]) -> Result<OoxmlAnalysis, DocError> {
                 "document",
                 Severity::Medium,
                 "Office belgesinde ActiveX denetimi",
-                "Belge ActiveX denetimi parçaları içeriyor. ActiveX denetimleri sistem üzerinde kod çalıştırabilir ve makro olmadan da zararlı amaçla kullanılabilir.",
+                "The document contains ActiveX control parts. ActiveX controls can execute code on the system and can be abused even without macros.",
             )
-            .with_evidence("activeX parçaları"),
+            .with_evidence("ActiveX parts"),
         );
     }
     if summary.has_embedded_executable {
@@ -264,8 +264,8 @@ pub fn analyze_ooxml(bytes: &[u8]) -> Result<OoxmlAnalysis, DocError> {
                 "doc.ooxml_embedded_executable",
                 "document",
                 Severity::High,
-                "Belge içinde gömülü çalıştırılabilir/script dosya",
-                "Belgeye gömülmüş nesneler arasında çalıştırılabilir veya script uzantılı bir dosya var. Bu, zararlı bir programın belge içinde gizlenerek taşınması anlamına gelebilir. Gömülü nesneler çalıştırılmadan önce ayrıca incelenmelidir.",
+                "Embedded executable/script file inside document",
+                "Among embedded objects there is an executable or script extension. This may indicate a malicious program hidden inside the document. Embedded objects should be examined before execution.",
             )
             .with_evidence(
                 embedded_names
@@ -287,10 +287,10 @@ pub fn analyze_ooxml(bytes: &[u8]) -> Result<OoxmlAnalysis, DocError> {
                 "doc.ooxml_embedded_objects",
                 "document",
                 Severity::Low,
-                "Belge içinde gömülü nesneler",
-                "Belge içine gömülmüş OLE/ikili nesneler var. Bu bir grafik veya belge parçası olabileceği gibi çalıştırılabilir bir içerik de taşıyabilir; kaynağı bilinmiyorsa dikkatle açılmalıdır.",
+                "Embedded objects inside document",
+                "The document contains embedded OLE/binary objects. These may be graphics or document parts, but can also carry executable content; open with caution if source is unknown.",
             )
-            .with_evidence(format!("{} gömülü nesne", summary.embedded_object_count)),
+            .with_evidence(format!("{} embedded object(s)", summary.embedded_object_count)),
         );
     }
 
@@ -367,8 +367,8 @@ pub fn analyze_ooxml(bytes: &[u8]) -> Result<OoxmlAnalysis, DocError> {
                 "doc.ooxml_remote_template",
                 "document",
                 Severity::High,
-                "Uzak şablon bağlantısı (remote template)",
-                "Belgenin ayarları dışarıdaki bir şablon adresine bağlanıyor. Bu yöntem (remote template injection) belge açıldığında uzaktan zararlı içerik yüklemek için kullanılır.",
+                "Remote template reference",
+                "Document settings reference an external template. This technique (remote template injection) can load malicious content when the document is opened.",
             )
             .with_evidence(
                 external_rels
@@ -389,8 +389,8 @@ pub fn analyze_ooxml(bytes: &[u8]) -> Result<OoxmlAnalysis, DocError> {
                 "doc.ooxml_external_relationship",
                 "document",
                 Severity::Medium,
-                "Belgede dış kaynak bağlantıları",
-                "Belge, paket dışındaki kaynaklara (web adresi, ağ paylaşımı veya yerel dosya) bağlantı kuruyor. Bağlantılı resim veya şablon meşru olabilir; ancak dışarıdan içerik yüklemek için de kullanılır. Adreslerin kaynağı kontrol edilmelidir.",
+                "External resource references in document",
+                "The document references resources outside the package (web URL, network share, or local file). Linked images/templates can be legitimate, but this can also be used to load external content. Verify the sources.",
             )
             .with_evidence(external_rels.iter().take(3).cloned().collect::<Vec<_>>().join(", ")),
         );
@@ -401,10 +401,10 @@ pub fn analyze_ooxml(bytes: &[u8]) -> Result<OoxmlAnalysis, DocError> {
                 "doc.ooxml_dde",
                 "document",
                 Severity::High,
-                "Belgede DDE/DDEAUTO alanı",
-                "Belge, dinamik veri değişimi (DDE/DDEAUTO) alanı içeriyor. Bu alanlar onay veya otomatik güncelleme yoluyla başka bir programı çalıştırmak için kullanılabilir; makro içermeyen belgelerde de görülebilir.",
+                "DDE/DDEAUTO field in document",
+                "The document contains a dynamic data exchange (DDE/DDEAUTO) field. These fields can be used to execute another program via prompt or auto-update; they can appear even in documents without macros.",
             )
-            .with_evidence("DDE alanı tespit edildi"),
+            .with_evidence("DDE field detected"),
         );
     }
 
@@ -525,8 +525,8 @@ pub fn analyze_ole(bytes: &[u8]) -> Result<OleAnalysis, DocError> {
                 "doc.ole_macro",
                 "document",
                 Severity::High,
-                "Eski Office belgesinde VBA makroları",
-                "OLE (eski .doc/.xls/.ppt) belgesi VBA makro akışları içeriyor. Makrolar belge açıldığında çalışabilir; belge güvenilir değilse açılmamalı veya korumalı görünümde incelenmelidir.",
+                "VBA macros in legacy Office document",
+                "The OLE (legacy .doc/.xls/.ppt) document contains VBA macro streams. Macros can run when opened; if untrusted, do not open or inspect in protected view.",
             )
             .with_evidence(
                 macro_streams
@@ -544,10 +544,10 @@ pub fn analyze_ole(bytes: &[u8]) -> Result<OleAnalysis, DocError> {
                 "doc.ole_embedded_objects",
                 "document",
                 Severity::Low,
-                "OLE belgesinde gömülü nesne havuzu",
-                "Belge gömülü OLE nesneleri (ObjectPool) içeriyor. Gömülü nesneler başka belgeler veya çalıştırılabilir içerik taşıyabilir; kaynağı bilinmiyorsa dikkatle açılmalıdır.",
+                "Embedded object pool in OLE document",
+                "The document contains embedded OLE objects (ObjectPool). Embedded objects can carry other documents or executable content; open with caution if source is unknown.",
             )
-            .with_evidence(format!("{embedded_object_streams} akış")),
+            .with_evidence(format!("{embedded_object_streams} stream(s)")),
         );
     }
     normalize_findings(&mut findings);
@@ -721,8 +721,8 @@ pub fn analyze_pdf(bytes: &[u8]) -> PdfAnalysis {
                 "doc.pdf_header_offset",
                 "document",
                 Severity::Medium,
-                "PDF başlığı dosyanın başında değil",
-                "PDF imzası (%PDF-) dosyanın ilk baytlarında değil, daha ileride başlıyor. Bu durum poliglot dosyalarda (aynı dosyanın farklı biçimler gibi görünmesi) veya başlığın gizlenmeye çalışıldığı durumlarda görülür.",
+                "PDF header is not at start of file",
+                "The PDF signature (%PDF-) does not start at the first bytes of the file. This can occur in polyglot files or when the header is being hidden.",
             )
             .with_evidence(format!("%PDF- konumu: {header_offset}. bayt")),
         );
@@ -734,8 +734,8 @@ pub fn analyze_pdf(bytes: &[u8]) -> PdfAnalysis {
                 "doc.pdf_open_action",
                 "document",
                 if combined { Severity::High } else { Severity::Medium },
-                "PDF açılışta otomatik eylem çalıştırıyor",
-                "PDF belgesi açıldığında otomatik çalışacak bir eylem (/OpenAction) tanımlıyor. JavaScript, bağlantı veya başlatma eylemiyle birlikteyse belge açılır açılmaz kod çalıştırma veya yönlendirme yapabilir.",
+                "PDF runs an automatic action on open",
+                "The PDF defines an action that runs automatically on open (/OpenAction). Combined with JavaScript, links, or launch actions it may execute code or redirect as soon as the document opens.",
             )
             .with_evidence("/OpenAction"),
         );
@@ -746,10 +746,10 @@ pub fn analyze_pdf(bytes: &[u8]) -> PdfAnalysis {
                 "doc.pdf_javascript",
                 "document",
                 Severity::High,
-                "PDF içinde JavaScript",
-                "PDF belgesi JavaScript kodu içeriyor (/JavaScript veya /JS). PDF okuyucuların JavaScript desteği kötüye kullanılarak dosya indirme, komut çalıştırma veya exploit tetikleme girişimleri yapılabilir.",
+                "JavaScript inside PDF",
+                "The PDF contains JavaScript code (/JavaScript or /JS). PDF reader JavaScript support can be abused for downloads, command execution, or exploit triggering.",
             )
-            .with_evidence(format!("{javascript_count} JavaScript adı")),
+            .with_evidence(format!("{javascript_count} JavaScript name(s)")),
         );
     }
     if has_additional_actions {
@@ -759,7 +759,7 @@ pub fn analyze_pdf(bytes: &[u8]) -> PdfAnalysis {
                 "document",
                 Severity::Medium,
                 "PDF ek eylemleri (/AA)",
-                "PDF belgesi sayfa açma, kapatma veya fare hareketi gibi olaylara bağlı ek eylemler (/AA) tanımlıyor. Bu eylemler kullanıcı etkileşimiyle sessizce tetiklenebilir.",
+                "The PDF defines additional actions (/AA) tied to events like page open/close or mouse movement. These can trigger silently with user interaction.",
             )
             .with_evidence("/AA"),
         );
@@ -770,8 +770,8 @@ pub fn analyze_pdf(bytes: &[u8]) -> PdfAnalysis {
                 "doc.pdf_launch_action",
                 "document",
                 Severity::High,
-                "PDF dış program başlatma eylemi (/Launch)",
-                "PDF, bir dış program veya dosya başlatmak için /Launch eylemi içeriyor. Bu, kullanıcıyı yanıltarak zararlı bir uygulamayı çalıştırmak için kullanılan tehlikeli bir özelliktir.",
+                "PDF external program launch action (/Launch)",
+                "The PDF contains a /Launch action to start an external program or file. This is a dangerous feature used to trick users into running malicious applications.",
             )
             .with_evidence("/Launch"),
         );
@@ -782,8 +782,8 @@ pub fn analyze_pdf(bytes: &[u8]) -> PdfAnalysis {
                 "doc.pdf_embedded_files",
                 "document",
                 Severity::Medium,
-                "PDF içinde gömülü dosyalar",
-                "PDF belgesi içine gömülmüş ek dosyalar içeriyor (/EmbeddedFile). Gömülü dosyalar zararlı programları veya scriptleri belge içinde gizlemek için kullanılır.",
+                "Embedded files inside PDF",
+                "The PDF contains embedded files (/EmbeddedFile). Embedded files can be used to hide malicious programs or scripts inside the document.",
             )
             .with_evidence("/EmbeddedFile"),
         );
@@ -794,8 +794,8 @@ pub fn analyze_pdf(bytes: &[u8]) -> PdfAnalysis {
                 "doc.pdf_uri_actions",
                 "document",
                 Severity::Low,
-                "PDF içinde web bağlantıları",
-                "PDF belgesi tıklanabilir web bağlantıları (/URI) içeriyor. Bağlantılar zararlı sitelere yönlendirme için kullanılabilir; adreslerin kaynağı kontrol edilmelidir.",
+                "Web links inside PDF",
+                "The PDF contains clickable web links (/URI). Links can be used to redirect to malicious sites; verify the destination.",
             )
             .with_evidence(
                 if urls.is_empty() {
@@ -812,8 +812,8 @@ pub fn analyze_pdf(bytes: &[u8]) -> PdfAnalysis {
                 "doc.pdf_submit_form",
                 "document",
                 Severity::Medium,
-                "PDF form verisini dışarı gönderiyor",
-                "PDF belgesi form verilerini bir adrese gönderecek şekilde yapılandırılmış (/SubmitForm). Bu, kullanıcı girdilerini veya belge içeriğini dışarı sızdırmak için kullanılabilir.",
+                "PDF submits form data externally",
+                "The PDF is configured to submit form data to an address (/SubmitForm). This can be used to exfiltrate user input or document content.",
             )
             .with_evidence("/SubmitForm"),
         );
@@ -824,8 +824,8 @@ pub fn analyze_pdf(bytes: &[u8]) -> PdfAnalysis {
                 "doc.pdf_xfa",
                 "document",
                 Severity::Medium,
-                "PDF içinde XFA formu",
-                "PDF belgesi dinamik XML form teknolojisi (XFA) içeriyor. XFA formları JavaScript ve dış veri bağlantıları barındırabilir ve bazı okuyucularda ek risk oluşturur.",
+                "XFA form inside PDF",
+                "The PDF contains a dynamic XML form (XFA). XFA forms can host JavaScript and external data connections, adding risk in some readers.",
             )
             .with_evidence("/XFA"),
         );
@@ -836,8 +836,8 @@ pub fn analyze_pdf(bytes: &[u8]) -> PdfAnalysis {
                 "doc.pdf_encrypted",
                 "document",
                 Severity::Info,
-                "PDF şifrelenmiş",
-                "PDF belgesi şifreli (/Encrypt). Şifreleme parola koruması veya içeriğin kazınması amacıyla kullanılabilir; şifreli akışların içeriği bu statik taramada çözülmez.",
+                "Encrypted PDF",
+                "The PDF is encrypted (/Encrypt). Encryption may be for password protection or to hinder inspection; encrypted stream contents are not decoded by this static scan.",
             )
             .with_evidence("/Encrypt"),
         );
@@ -848,8 +848,8 @@ pub fn analyze_pdf(bytes: &[u8]) -> PdfAnalysis {
                 "doc.pdf_object_streams",
                 "document",
                 Severity::Info,
-                "PDF sıkıştırılmış nesne akışları içeriyor",
-                "Belge sıkıştırılmış nesne akışları (/ObjStm) kullanıyor. Bu analiz akışları açmadan yalnızca görünür anahtar kelimeleri tarar; sıkıştırılmış akışların içindeki eylemler bu taramada görünmeyebilir.",
+                "PDF contains compressed object streams",
+                "The document uses compressed object streams (/ObjStm). This analysis scans only visible keywords without decoding streams; actions inside compressed streams may not be visible.",
             )
             .with_evidence("/ObjStm"),
         );
@@ -990,11 +990,11 @@ fn non_empty(s: Option<String>) -> Option<String> {
 /// Parses and evaluates a Windows Shell Link (`.lnk`).
 pub fn analyze_lnk(bytes: &[u8]) -> Result<LnkAnalysis, DocError> {
     if bytes.len() < 0x4C {
-        return Err(DocError::Parse("LNK başlığı 76 bayttan kısa".into()));
+        return Err(DocError::Parse("LNK header shorter than 76 bytes".into()));
     }
     let header_size = read_u32_le(bytes, 0).unwrap_or(0);
     if header_size != 0x4C || bytes.get(4..20) != Some(&LNK_CLSID[..]) {
-        return Err(DocError::Parse("geçersiz LNK başlığı".into()));
+        return Err(DocError::Parse("invalid LNK header".into()));
     }
     let flags = read_u32_le(bytes, 0x14).unwrap_or(0);
     let _file_attributes = read_u32_le(bytes, 0x18).unwrap_or(0);
@@ -1029,7 +1029,7 @@ pub fn analyze_lnk(bytes: &[u8]) -> Result<LnkAnalysis, DocError> {
             .checked_add(2)
             .and_then(|p| p.checked_add(id_list_size))
             .filter(|p| *p <= bytes.len())
-            .ok_or_else(|| parse_error("IDList sınır dışı"))?;
+            .ok_or_else(|| parse_error("IDList out of bounds"))?;
     }
 
     // LinkInfo
@@ -1183,8 +1183,8 @@ pub fn analyze_lnk(bytes: &[u8]) -> Result<LnkAnalysis, DocError> {
                     "doc.lnk.system_tool_target",
                     "document",
                     Severity::High,
-                    "Kısayol bir sistem aracını hedefliyor",
-                    "Kısayol dosyası doğrudan komut yorumlayıcısı, PowerShell veya başka bir sistem aracını çalıştırıyor. Bu yöntem, kullanıcıyı yanıltarak zararlı komutlar çalıştırmak için yaygın olarak kullanılır.",
+                    "Shortcut targets a system tool",
+                    "The shortcut directly launches a command interpreter, PowerShell, or another system tool. This is commonly used to trick users into running malicious commands.",
                 )
                 .with_evidence(target.clone().unwrap_or_default()),
             );
@@ -1200,8 +1200,8 @@ pub fn analyze_lnk(bytes: &[u8]) -> Result<LnkAnalysis, DocError> {
                         "doc.lnk.suspicious_target_location",
                         "document",
                         Severity::Medium,
-                        "Kısayol geçici/kullanıcı klasöründeki bir dosyayı hedefliyor",
-                        "Kısayol, geçici dizin veya indirme klasörü gibi kullanıcı tarafından yazılabilen bir konumdaki çalıştırılabilir dosyayı hedefliyor. Zararlı yazılımlar kısayolları bu tür konumlardaki dosyaları başlatmak için kullanabilir.",
+                        "Shortcut targets a file in a temp/user-writable folder",
+                        "The shortcut targets an executable in a user-writable location such as Temp or Downloads. Malware can use shortcuts to launch files from such locations.",
                     )
                     .with_evidence(target.clone().unwrap_or_default()),
                 );
@@ -1211,8 +1211,8 @@ pub fn analyze_lnk(bytes: &[u8]) -> Result<LnkAnalysis, DocError> {
                         "doc.lnk.executable_target",
                         "document",
                         Severity::Low,
-                        "Kısayol çalıştırılabilir dosyayı hedefliyor",
-                        "Kısayol bir çalıştırılabilir veya script dosyasını hedefliyor. Bu, normal uygulama kısayollarında beklenen bir durumdur; hedef dosyanın kaynağı ve imzası ayrıca doğrulanmalıdır.",
+                        "Shortcut targets an executable file",
+                        "The shortcut targets an executable or script file. This is normal for app shortcuts, but the target source and signature should be verified.",
                     )
                     .with_evidence(target.clone().unwrap_or_default()),
                 );
@@ -1229,8 +1229,8 @@ pub fn analyze_lnk(bytes: &[u8]) -> Result<LnkAnalysis, DocError> {
                 "doc.lnk.unc_target",
                 "document",
                 Severity::Medium,
-                "Kısayol ağ paylaşımını (UNC) hedefliyor",
-                "Kısayol bir ağ paylaşımındaki (\\\\sunucu\\paylaşım) hedefe işaret ediyor. Meşru kurumsal paylaşımlar olabileceği gibi uzaktaki zararlı bir dosyayı çalıştırmak için de kullanılabilir.",
+                "Shortcut targets a network share (UNC)",
+                "The shortcut points to a network share target (\\\\server\\share). This may be a legitimate corporate share or used to launch a remote malicious file.",
             )
             .with_evidence(share.clone()),
         );
@@ -1249,8 +1249,8 @@ pub fn analyze_lnk(bytes: &[u8]) -> Result<LnkAnalysis, DocError> {
                 "doc.lnk.unc_target",
                 "document",
                 Severity::Medium,
-                "Kısayol ağ paylaşımını (UNC) hedefliyor",
-                "Kısayol bir ağ paylaşımındaki (\\\\sunucu\\paylaşım) hedefe işaret ediyor. Meşru kurumsal paylaşımlar olabileceği gibi uzaktaki zararlı bir dosyayı çalıştırmak için de kullanılabilir.",
+                "Shortcut targets a network share (UNC)",
+                "The shortcut points to a network share target (\\\\server\\share). This may be a legitimate corporate share or used to launch a remote malicious file.",
             )
             .with_evidence(
                 target
@@ -1301,8 +1301,8 @@ pub fn analyze_lnk(bytes: &[u8]) -> Result<LnkAnalysis, DocError> {
                     "doc.lnk.suspicious_arguments",
                     "document",
                     Severity::High,
-                    "Kısayol şüpheli bağımsız değişkenler içeriyor",
-                    "Kısayolun başlattığı programın bağımsız değişkenleri komut çalıştırma, gizli pencere, indirme veya sistem aracı kullanımına işaret ediyor. Kısayol dosyaları zararlı komutları kullanıcıya fark ettirmeden çalıştırmak için sıkça kullanılır.",
+                    "Shortcut contains suspicious arguments",
+                    "The target program arguments indicate command execution, hidden window, download, or system-tool abuse. Shortcut files are often used to run malicious commands unnoticed.",
                 )
                 .with_evidence(args.clone()),
             );
@@ -1312,8 +1312,8 @@ pub fn analyze_lnk(bytes: &[u8]) -> Result<LnkAnalysis, DocError> {
                     "doc.lnk.arguments",
                     "document",
                     Severity::Low,
-                    "Kısayol bağımsız değişken içeriyor",
-                    "Kısayol, hedef programa bağımsız değişkenler aktarıyor. Bu çoğu zaman zararsızdır (örneğin dosya yolu veya ayar anahtarı) ancak içeriği incelenmelidir.",
+                    "Shortcut contains arguments",
+                    "The shortcut passes arguments to the target program. Often benign (e.g. file path or setting), but the content should be reviewed.",
                 )
                 .with_evidence(args.clone()),
             );
@@ -1326,8 +1326,8 @@ pub fn analyze_lnk(bytes: &[u8]) -> Result<LnkAnalysis, DocError> {
                 "doc.lnk.hidden_window",
                 "document",
                 Severity::Medium,
-                "Kısayol gizli pencerede çalıştırıyor",
-                "Kısayolun pencere gösterim ayarı 'gizli' (SW_HIDE). Program kullanıcının fark etmeyeceği şekilde arka planda çalıştırılabilir; komut satırı araçlarını başlatan kısayollarda bu durum şüphelidir.",
+                "Shortcut runs in a hidden window",
+                "The shortcut window mode is hidden (SW_HIDE). The program can run in the background unnoticed; this is suspicious for shortcuts launching command-line tools.",
             )
             .with_evidence("ShowCommand=0 (SW_HIDE)"),
         );
@@ -1472,8 +1472,8 @@ pub fn analyze_url_shortcut(bytes: &[u8]) -> UrlAnalysis {
                     "doc.url_shortcut.suspicious_scheme",
                     "document",
                     Severity::High,
-                    "Kısayol tehlikeli bir URL şeması kullanıyor",
-                    "İnternet kısayolu tarayıcı yerine doğrudan bir sistem protokolünü (javascript:, ms-msdt:, search-ms: vb.) çağırıyor. Bu tür kısayollar yerel program çalıştırmak veya güvenlik açıklarını tetiklemek için kullanılır.",
+                    "Shortcut uses a dangerous URL scheme",
+                    "The internet shortcut invokes a system protocol directly (javascript:, ms-msdt:, search-ms:, etc.) instead of a normal browser URL. Such shortcuts can be used to launch local programs or trigger exploits.",
                 )
                 .with_evidence(format!("{scheme}: ...")),
             );
@@ -1483,8 +1483,8 @@ pub fn analyze_url_shortcut(bytes: &[u8]) -> UrlAnalysis {
                     "doc.url_shortcut.file_scheme",
                     "document",
                     Severity::Medium,
-                    "Kısayol yerel dosya adresine işaret ediyor",
-                    "Kısayol bir web adresi yerine yerel/birleşik adlandırma (UNC) dosya yolunu (file:) hedefliyor. Bu, yerel veya ağdaki bir dosyayı açmak için kullanılabilir.",
+                    "Shortcut points to a local file address",
+                    "The shortcut targets a local/UNC file path (file:) instead of a web address. This can be used to open a local or network file.",
                 )
                 .with_evidence(url.clone()),
             );
@@ -1500,8 +1500,8 @@ pub fn analyze_url_shortcut(bytes: &[u8]) -> UrlAnalysis {
                         "doc.url_shortcut.userinfo",
                         "document",
                         Severity::High,
-                        "Adreste kullanıcı bilgisi (@) içeren alan adı",
-                        "URL'de '@' işaretinden önce yazılmış bir kullanıcı adı/alan adı bulunuyor. Bu, gerçek hedefi gizleyerek kullanıcıyı güvenilir bir siteye gidiyormuş gibi yanıltmak (kimlik avı) için kullanılır.",
+                        "URL contains user info (@) before host",
+                        "The URL contains a username/host before '@'. This is used to hide the real destination and trick users into thinking they are visiting a trusted site (phishing).",
                     )
                     .with_evidence(url.clone()),
                 );
@@ -1513,8 +1513,8 @@ pub fn analyze_url_shortcut(bytes: &[u8]) -> UrlAnalysis {
                             "doc.url_shortcut.raw_ip",
                             "document",
                             Severity::Medium,
-                            "Kısayol doğrudan IP adresine bağlanıyor",
-                            "İnternet kısayolu alan adı yerine doğrudan bir IP adresi kullanıyor. Bu, alan adı itibar kontrollerini ve engellemeleri aşmak için kullanılabilir.",
+                            "Shortcut connects directly to an IP address",
+                            "The internet shortcut uses a raw IP address instead of a domain name. This can be used to bypass domain reputation checks and blocklists.",
                         )
                         .with_evidence(host.clone()),
                     );
@@ -1525,8 +1525,8 @@ pub fn analyze_url_shortcut(bytes: &[u8]) -> UrlAnalysis {
                             "doc.url_shortcut.punycode",
                             "document",
                             Severity::Medium,
-                            "Kısayol Punycode (xn--) alan adı kullanıyor",
-                            "Alan adı Punycode biçiminde kodlanmış uluslararası karakterler içeriyor. Bu, benzer görünen harflerle sahte alan adları oluşturmak (homograf saldırısı) için kullanılabilir.",
+                            "Shortcut uses a Punycode (xn--) domain",
+                            "The domain contains Punycode-encoded international characters. This can be used to create look-alike fake domains (homograph attack).",
                         )
                         .with_evidence(host.clone()),
                     );
@@ -1546,8 +1546,8 @@ pub fn analyze_url_shortcut(bytes: &[u8]) -> UrlAnalysis {
                         "doc.url_shortcut.executable_url",
                         "document",
                         Severity::Medium,
-                        "Kısayol çalıştırılabilir/script adresine işaret ediyor",
-                        "İnternet kısayolu doğrudan çalıştırılabilir veya script uzantılı bir dosya indirmeye yönelik bir adres içeriyor. İndirilen dosyanın çalıştırılması zararlı yazılım bulaşmasına yol açabilir.",
+                        "Shortcut points to an executable/script URL",
+                        "The internet shortcut points to a URL that downloads an executable or script file. Running the downloaded file can lead to malware infection.",
                     )
                     .with_evidence(url.clone()),
                 );
@@ -1632,8 +1632,8 @@ pub fn analyze_rtf(bytes: &[u8]) -> RtfAnalysis {
                 "doc.rtf_embedded_object",
                 "document",
                 Severity::Medium,
-                "RTF belgesinde gömülü nesne",
-                "RTF belgesi gömülü bir OLE nesnesi içeriyor. RTF dosyaları bu nesneler aracılığıyla başka belge veya programların içeriğini taşımak için kullanılabilir; özellikle 'OLE2Link' ve 'Package' nesneleri zararlı dosya indirmede kötüye kullanılır.",
+                "Embedded object in RTF document",
+                "The RTF document contains an embedded OLE object. RTF files can carry other documents or programs via these objects; especially 'OLE2Link' and 'Package' objects are abused for malicious file delivery.",
             )
             .with_evidence(objclasses.iter().take(3).cloned().collect::<Vec<_>>().join(", ")),
         );
@@ -1644,8 +1644,8 @@ pub fn analyze_rtf(bytes: &[u8]) -> RtfAnalysis {
                 "doc.rtf_objupdate",
                 "document",
                 Severity::High,
-                "RTF \\objupdate otomatik güncelleme",
-                "RTF belgesi \\objupdate anahtar sözcüğünü içeriyor; bu, gömülü nesnelerin belge açılırken otomatik olarak güncellenmesini/gösterilmesini sağlar. Zararlı nesnelerin kullanıcı etkileşimi olmadan tetiklenmesinde kullanılır.",
+                "RTF \\objupdate automatic update",
+                "The RTF document contains the \\objupdate keyword, which causes embedded objects to update/display automatically when opened. Used to trigger malicious objects without user interaction.",
             )
             .with_evidence("\\objupdate"),
         );
@@ -1744,8 +1744,8 @@ pub fn analyze_msix(bytes: &[u8]) -> Result<MsixAnalysis, DocError> {
                     "doc.msix_full_trust",
                     "document",
                     Severity::Low,
-                    "MSIX paketi tam güven (runFullTrust) yetkisi istiyor",
-                    "Paket, sınırlı kapsayıcı yerine masaüstü uygulaması olarak tam güvenle (runFullTrust) çalışmayı talep ediyor. Bu birçok normal masaüstü uygulamasında görülür; ancak paketin güvenilirliği ve imzası kontrol edilmelidir.",
+                    "MSIX package requests full-trust (runFullTrust) capability",
+                    "The package requests to run as a full-trust desktop app (runFullTrust) instead of in a limited container. Common for legitimate desktop apps, but package trust and signature should be verified.",
                 )
                 .with_evidence("runFullTrust"),
             );
@@ -1756,8 +1756,8 @@ pub fn analyze_msix(bytes: &[u8]) -> Result<MsixAnalysis, DocError> {
                 "doc.msix_manifest_unreadable",
                 "document",
                 Severity::Low,
-                "MSIX bildirimi (AppxManifest.xml) okunamadı",
-                "Paket MSIX/AppX olarak tanımlandı ancak bildirim dosyası bulunamadı veya okunamadı (bozuk ya da şifreli olabilir).",
+                "MSIX manifest (AppxManifest.xml) could not be read",
+                "The package was identified as MSIX/AppX but the manifest file was not found or could not be read (corrupted or encrypted).",
             )
             .with_evidence("AppxManifest.xml"),
         );
