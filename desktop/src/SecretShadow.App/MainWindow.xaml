@@ -169,21 +169,34 @@
             </UniformGrid>
         </Border>
 
-                <!-- Explainable risk assessments card -->
+                        <!-- Explainable risk assessments card -->
         <Border Grid.Row="2" Style="{StaticResource Card}" Padding="22,16,22,12" Margin="0,0,0,18">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="150" />
+                    <RowDefinition Height="160" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="120" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <TextBlock Grid.Row="0" Text="Açıklanabilir Risk Değerlendirmeleri"
-                           FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" />
+                <Grid Grid.Row="0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="Açıklanabilir Risk Değerlendirmeleri" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Min skor:" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <TextBox Width="60" Text="{Binding MinScoreFilter, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0" />
+                        <Button Content="Filtrele" Padding="10,4" Click="RefreshButton_Click" />
+                    </StackPanel>
+                </Grid>
+
                 <StackPanel Grid.Row="1" Margin="0,4,0,10">
                     <TextBlock Text="{Binding RiskSummaryText}" Style="{StaticResource Label}" />
-                    <TextBlock Text="{Binding HighRiskWarning}" Foreground="#F59E0B" FontSize="12" Margin="0,4,0,0"
-                               TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding HighRiskWarning}" Foreground="#F59E0B" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap" />
                 </StackPanel>
 
                 <Grid Grid.Row="2">
@@ -207,43 +220,77 @@
                         <TextBlock Grid.Column="4" Text="GEREKÇE" Style="{StaticResource Label}" />
                         <TextBlock Grid.Column="5" Text="İŞLEM" Style="{StaticResource Label}" />
                     </Grid>
-                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
-                                  HorizontalScrollBarVisibility="Disabled">
-                        <ItemsControl ItemsSource="{Binding RiskRows}">
-                            <ItemsControl.ItemTemplate>
+                    <ListBox Grid.Row="1" ItemsSource="{Binding RiskRows}" SelectedItem="{Binding SelectedRisk}"
+                             Background="Transparent" BorderThickness="0" Foreground="{StaticResource TextBrush}"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,0,0" Padding="0,6">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="150" />
+                                            <ColumnDefinition Width="220" />
+                                            <ColumnDefinition Width="70" />
+                                            <ColumnDefinition Width="90" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="100" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="{Binding Time}" Foreground="{StaticResource MutedBrush}" FontSize="13" />
+                                        <TextBlock Grid.Column="1" Text="{Binding FileName}" Foreground="{StaticResource TextBrush}" FontSize="13" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path}" />
+                                        <TextBlock Grid.Column="2" Text="{Binding Score}" Foreground="{StaticResource TextBrush}" FontSize="13" />
+                                        <TextBlock Grid.Column="3" Text="{Binding Level}" Foreground="{StaticResource MutedBrush}" FontSize="13" />
+                                        <TextBlock Grid.Column="4" Text="{Binding Rationale}" Foreground="{StaticResource TextBrush}" FontSize="13" TextTrimming="CharacterEllipsis" ToolTip="{Binding Details}" />
+                                        <Button Grid.Column="5" Content="Karantina" Padding="8,4" FontSize="12" Tag="{Binding Path}" Click="QuarantineRisk_Click" />
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+
+                <Grid Grid.Row="3" Margin="0,8,0,6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="Seçili risk detayı" Style="{StaticResource Label}" />
+                    <TextBlock Grid.Column="1" Text="Korelasyon vakaları" Style="{StaticResource Label}" />
+                </Grid>
+
+                <Grid Grid.Row="4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" BorderBrush="{StaticResource DividerBrush}" BorderThickness="1" CornerRadius="6" Padding="8">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <TextBlock Text="{Binding SelectedRiskDetail}" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
+                        </ScrollViewer>
+                    </Border>
+                    <Border Grid.Column="2" BorderBrush="{StaticResource DividerBrush}" BorderThickness="1" CornerRadius="6" Padding="4">
+                        <ListBox ItemsSource="{Binding CaseRows}" SelectedItem="{Binding SelectedCase}"
+                                 Background="Transparent" BorderThickness="0" Foreground="{StaticResource TextBrush}">
+                            <ListBox.ItemTemplate>
                                 <DataTemplate>
-                                    <Border BorderBrush="{StaticResource DividerBrush}"
-                                            BorderThickness="0,1,0,0" Padding="0,8">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="150" />
-                                                <ColumnDefinition Width="220" />
-                                                <ColumnDefinition Width="70" />
-                                                <ColumnDefinition Width="90" />
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="100" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Grid.Column="0" Text="{Binding Time}"
-                                                       Foreground="{StaticResource MutedBrush}" FontSize="13" />
-                                            <TextBlock Grid.Column="1" Text="{Binding FileName}"
-                                                       Foreground="{StaticResource TextBrush}" FontSize="13"
-                                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding Path}" />
-                                            <TextBlock Grid.Column="2" Text="{Binding Score}"
-                                                       Foreground="{StaticResource TextBrush}" FontSize="13" />
-                                            <TextBlock Grid.Column="3" Text="{Binding Level}"
-                                                       Foreground="{StaticResource MutedBrush}" FontSize="13" />
-                                            <TextBlock Grid.Column="4" Text="{Binding Rationale}"
-                                                       Foreground="{StaticResource TextBrush}" FontSize="13"
-                                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding Details}" />
-                                            <Button Grid.Column="5" Content="Karantina" Padding="8,4" FontSize="12"
-                                                    Tag="{Binding Path}" Click="QuarantineRisk_Click" />
-                                        </Grid>
+                                    <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1" Padding="4,4">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding FileName}" Foreground="{StaticResource TextBrush}" FontSize="12" />
+                                            <TextBlock Text="{Binding Score}" Foreground="{StaticResource MutedBrush}" FontSize="11" />
+                                            <TextBlock Text="{Binding RuleIds}" Foreground="{StaticResource MutedBrush}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
                                     </Border>
                                 </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Border>
                 </Grid>
+
+                <Border Grid.Row="5" BorderBrush="{StaticResource DividerBrush}" BorderThickness="1" CornerRadius="6" Padding="8" Margin="0,8,0,0">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Height="60">
+                        <TextBlock Text="{Binding SelectedCaseDetail}" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
+                    </ScrollViewer>
+                </Border>
             </Grid>
         </Border>
 <!-- Process lifecycle card -->

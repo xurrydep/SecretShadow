@@ -53,6 +53,17 @@ public sealed class QuarantineRow
     public string Status { get; init; } = "";
     public bool CanRestore { get; init; }
 }
+public sealed class CaseRow
+{
+    public string CaseId { get; init; } = "";
+    public string Time { get; init; } = "";
+    public string FileName { get; init; } = "";
+    public string Path { get; init; } = "";
+    public string Score { get; init; } = "";
+    public string Events { get; init; } = "";
+    public string RuleIds { get; init; } = "";
+    public string Details { get; init; } = "";
+}
 
 /// <summary>
 /// Engine shell view model: connects to the engine pipe and shows engine
@@ -108,6 +119,50 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
     public ObservableCollection<RiskRow> RiskRows { get; } = [];
     public ObservableCollection<ProcessEventRow> ProcessRows { get; } = [];
     public ObservableCollection<QuarantineRow> QuarantineRows { get; } = [];
+    public ObservableCollection<CaseRow> CaseRows { get; } = [];
+
+    private RiskRow? _selectedRisk;
+    public RiskRow? SelectedRisk
+    {
+        get => _selectedRisk;
+        set
+        {
+            if (SetProperty(ref _selectedRisk, value))
+            {
+                SelectedRiskDetail = value is null
+                    ? "Bir risk kaydı seçin."
+                    : $"Dosya: {value.FileName}\nYol: {value.Path}\nPuan: {value.Score} ({value.Level})\nGerekçe: {value.Rationale}\nFaktörler:\n{value.Details}";
+            }
+        }
+    }
+
+    private CaseRow? _selectedCase;
+    public CaseRow? SelectedCase
+    {
+        get => _selectedCase;
+        set
+        {
+            if (SetProperty(ref _selectedCase, value))
+            {
+                SelectedCaseDetail = value is null
+                    ? "Bir vaka seçin."
+                    : $"Vaka: {value.CaseId}\nDosya: {value.FileName}\nYol: {value.Path}\nSkor: {value.Score}\nOlay/Analiz: {value.Events}\nKurallar: {value.RuleIds}\nBulgular:\n{value.Details}";
+            }
+        }
+    }
+
+    private string _selectedRiskDetail = "Bir risk kaydı seçin.";
+    public string SelectedRiskDetail { get => _selectedRiskDetail; private set => SetProperty(ref _selectedRiskDetail, value); }
+
+    private string _selectedCaseDetail = "Bir vaka seçin.";
+    public string SelectedCaseDetail { get => _selectedCaseDetail; private set => SetProperty(ref _selectedCaseDetail, value); }
+
+    private string _minScoreFilter = "0";
+    public string MinScoreFilter
+    {
+        get => _minScoreFilter;
+        set => SetProperty(ref _minScoreFilter, value);
+    }
 
     public bool IsBusy
     {
@@ -306,11 +361,17 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
 
                 try
                 {
+                    byte minScore = 0;
+                    _ = byte.TryParse(MinScoreFilter?.Trim(), out minScore);
                     var risk = await _client.GetRiskSummaryAsync().ConfigureAwait(true);
                     var assessments = await _client
-                        .ListRiskAssessmentsAsync(new RiskPageRequest { Limit = 15 })
+                        .ListRiskAssessmentsAsync(new RiskPageRequest { Limit = 15, MinScore = minScore == 0 ? null : minScore })
+                        .ConfigureAwait(true);
+                    var cases = await _client
+                        .ListCorrelationCasesAsync(new RiskPageRequest { Limit = 10, MinScore = minScore == 0 ? null : minScore })
                         .ConfigureAwait(true);
                     ApplyRisk(risk, assessments);
+                    ApplyCases(cases);
                 }
                 catch (EngineRemoteException)
                 {
@@ -470,6 +531,33 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
         CaseCount = "â€”";
         RiskSummaryText = "Bu motor sÃ¼rÃ¼mÃ¼ risk komutlarÄ±nÄ± desteklemiyor.";
         RiskRows.Clear();
+        CaseRows.Clear();
+        SelectedRisk = null;
+        SelectedCase = null;
+        SelectedRiskDetail = "Motor bağlanmadı.";
+        SelectedCaseDetail = "Motor bağlanmadı.";
+    }
+
+    private void ApplyCases(CorrelationCasePage page)
+    {
+        CaseRows.Clear();
+        foreach (var item in page.Items)
+        {
+            var findings = string.Join(
+                Environment.NewLine,
+                item.Findings.Select(f => $"{f.Title} [{f.Severity}]: {f.Explanation}" + (string.IsNullOrWhiteSpace(f.Evidence) ? "" : $" (Kanıt: {f.Evidence})")));
+            CaseRows.Add(new CaseRow
+            {
+                CaseId = item.CaseId,
+                Time = FormatTimestamp(item.LastSeenAt),
+                FileName = item.FileName,
+                Path = item.CanonicalPath,
+                Score = item.TotalRiskScore.ToString("N0", CultureInfo.InvariantCulture),
+                Events = $"{item.EventCount} olay / {item.AnalysisCount} analiz",
+                RuleIds = string.Join(", ", item.RuleIds),
+                Details = string.IsNullOrWhiteSpace(findings) ? "(bulgu yok)" : findings,
+            });
+        }
     }
 
     private void ApplyProcess(ProcessSummary summary, ProcessEventPage page)
