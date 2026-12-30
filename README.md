@@ -16,6 +16,7 @@ ikisi arasındaki iletişim yerel Named Pipe üzerinden JSON Lines protokolü il
 > **Aşama 6 güncellemesi:** Kullanıcı onaylı karantina (taşıma), geri alma, karantina listesi ve WPF risk uyarısı/karantina kartı eklendi. Ayrıntılar: [Aşama 6 mimari notu](docs/architecture/stage6-quarantine-hardening.md).
 - [Asama 8 - Gercek zamanli olay ve karantina politikasi](docs/architecture/stage8-realtime-quarantine-policy.md)
 - [Asama 9 - Push genisletme ve politika gorunumu](docs/architecture/stage9-push-policy-ui.md)
+- [Asama 10 - Paketleme ve dogrulama](docs/operations/stage10-packaging-verification.md)
 - [Aşama 6 - Karantina ve Sertleştirme](docs/architecture/stage6-quarantine-hardening.md)
 
 ## Gereksinimler
