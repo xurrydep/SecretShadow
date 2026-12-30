@@ -20,7 +20,7 @@ use std::time::Duration;
 
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::windows::named_pipe::{NamedPipeServer, ServerOptions};
-use tokio::sync::watch;
+use tokio::sync::{broadcast, mpsc, watch};
 use tracing::{debug, info, warn};
 
 use crate::error::IpcError;
@@ -94,6 +94,7 @@ pub struct IpcServer {
     handler: Arc<dyn CommandHandler>,
     stats: Arc<ConnectionStats>,
     next_connection_id: AtomicU64,
+    event_tx: broadcast::Sender<String>,
 }
 
 impl IpcServer {
@@ -103,6 +104,7 @@ impl IpcServer {
         limits: IpcLimits,
         handler: Arc<dyn CommandHandler>,
     ) -> Self {
+        let (event_tx, _) = broadcast::channel(256);
         Self {
             pipe_name: pipe_name.into(),
             limits,
@@ -110,6 +112,7 @@ impl IpcServer {
             handler,
             stats: ConnectionStats::new(),
             next_connection_id: AtomicU64::new(1),
+            event_tx,
         }
     }
 
@@ -126,9 +129,29 @@ impl IpcServer {
         self
     }
 
+    /// Shares an externally created event sender (so services can publish push events).
+    pub fn with_event_sender(mut self, tx: broadcast::Sender<String>) -> Self {
+        self.event_tx = tx;
+        self
+    }
+
     /// Shared connection statistics.
     pub fn stats(&self) -> Arc<ConnectionStats> {
         Arc::clone(&self.stats)
+    }
+
+    /// Subscribes to server-pushed event envelopes (JSON lines without trailing newline).
+    pub fn subscribe_events(&self) -> broadcast::Receiver<String> {
+        self.event_tx.subscribe()
+    }
+
+    /// Broadcasts a serialized event envelope to connected clients.
+    /// Returns `false` when there are no subscribers or serialization fails.
+    pub fn publish_event(&self, envelope: &crate::protocol::EngineEventEnvelope) -> bool {
+        match serde_json::to_string(envelope) {
+            Ok(line) => self.event_tx.send(line).is_ok(),
+            Err(_) => false,
+        }
     }
 
     pub fn pipe_name(&self) -> &str {
@@ -282,6 +305,30 @@ impl IpcServer {
         );
 
         let (read_half, mut write_half) = tokio::io::split(pipe);
+        let (out_tx, mut out_rx) = mpsc::unbounded_channel::<String>();
+        let mut event_rx = self.event_tx.subscribe();
+        let out_tx_events = out_tx.clone();
+        let forwarder = tokio::spawn(async move {
+            loop {
+                match event_rx.recv().await {
+                    Ok(line) => {
+                        if out_tx_events.send(line).is_err() {
+                            break;
+                        }
+                    }
+                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(broadcast::error::RecvError::Closed) => break,
+                }
+            }
+        });
+        let writer = tokio::spawn(async move {
+            while let Some(line) = out_rx.recv().await {
+                if write_line(&mut write_half, &line).await.is_err() {
+                    break;
+                }
+            }
+        });
+
         let mut reader = BufReader::new(read_half);
         let mut line: Vec<u8> = Vec::with_capacity(1024);
 
@@ -294,7 +341,7 @@ impl IpcServer {
                         error_codes::MESSAGE_TOO_LARGE,
                         format!("message exceeds {} bytes", self.limits.max_message_bytes),
                     );
-                    let _ = write_response(&mut write_half, &resp).await;
+                    let _ = send_json(&out_tx, &resp);
                     break;
                 }
                 Ok(LineOutcome::Line) => {}
@@ -309,7 +356,7 @@ impl IpcServer {
                 Err(_) => {
                     let resp =
                         Response::error(error_codes::INVALID_REQUEST, "request is not valid UTF-8");
-                    if write_response(&mut write_half, &resp).await.is_err() {
+                    if send_json(&out_tx, &resp).is_err() {
                         break;
                     }
                     continue;
@@ -326,7 +373,7 @@ impl IpcServer {
                         error_codes::INVALID_REQUEST,
                         format!("malformed request: {e}"),
                     );
-                    if write_response(&mut write_half, &resp).await.is_err() {
+                    if send_json(&out_tx, &resp).is_err() {
                         break;
                     }
                     continue;
@@ -343,7 +390,7 @@ impl IpcServer {
                     ),
                 )
                 .with_id(request_id);
-                if write_response(&mut write_half, &resp).await.is_err() {
+                if send_json(&out_tx, &resp).is_err() {
                     break;
                 }
                 continue;
@@ -353,24 +400,16 @@ impl IpcServer {
             if resp.id.is_none() {
                 resp.id = request_id;
             }
-            if write_response(&mut write_half, &resp).await.is_err() {
+            if send_json(&out_tx, &resp).is_err() {
                 break;
             }
         }
 
+        drop(out_tx);
+        forwarder.abort();
+        let _ = writer.await;
         info!(connection_id = ctx.connection_id, "ipc client disconnected");
     }
-}
-
-async fn write_response<W: AsyncWriteExt + Unpin>(
-    writer: &mut W,
-    response: &Response,
-) -> std::io::Result<()> {
-    let mut bytes = serde_json::to_vec(response)
-        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
-    bytes.push(b'\n');
-    writer.write_all(&bytes).await?;
-    writer.flush().await
 }
 
 enum LineOutcome {
@@ -403,4 +442,18 @@ async fn read_line_limited<R: AsyncBufReadExt + Unpin>(
             return Ok(LineOutcome::Line);
         }
     }
+}
+
+fn send_json<T: serde::Serialize>(tx: &mpsc::UnboundedSender<String>, value: &T) -> Result<(), ()> {
+    let line = serde_json::to_string(value).map_err(|_| ())?;
+    tx.send(line).map_err(|_| ())
+}
+
+async fn write_line<W: AsyncWriteExt + Unpin>(
+    writer: &mut W,
+    line: &str,
+) -> Result<(), std::io::Error> {
+    writer.write_all(line.as_bytes()).await?;
+    writer.write_all(b"\n").await?;
+    writer.flush().await
 }

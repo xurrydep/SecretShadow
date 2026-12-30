@@ -50,9 +50,16 @@ async fn request(reader: &mut Reader, writer: &mut Writer, body: Value) -> Value
     line.push(b'\n');
     writer.write_all(&line).await.unwrap();
     writer.flush().await.unwrap();
-    let mut response = String::new();
-    reader.read_line(&mut response).await.unwrap();
-    serde_json::from_str(&response).expect("response must be JSON")
+    loop {
+        let mut response = String::new();
+        reader.read_line(&mut response).await.unwrap();
+        let v: Value = serde_json::from_str(&response).expect("response must be JSON");
+        // Skip server-pushed event envelopes (Stage 8+); they carry "event" and no "ok".
+        if v.get("event").is_some() && v.get("ok").is_none() {
+            continue;
+        }
+        return v;
+    }
 }
 
 async fn connect_split(pipe: &str) -> (Reader, Writer) {

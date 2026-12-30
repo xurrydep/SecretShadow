@@ -36,6 +36,7 @@ pub struct EngineHandler {
     pipe_name: String,
     mode: &'static str,
     engine_version: &'static str,
+    event_tx: Option<tokio::sync::broadcast::Sender<String>>,
 }
 
 impl EngineHandler {
@@ -57,7 +58,13 @@ impl EngineHandler {
             pipe_name,
             mode,
             engine_version,
+            event_tx: None,
         }
+    }
+
+    pub fn with_event_tx(mut self, tx: tokio::sync::broadcast::Sender<String>) -> Self {
+        self.event_tx = Some(tx);
+        self
     }
 
     fn ping(ctx: ClientContext) -> Response {
@@ -526,7 +533,11 @@ impl EngineHandler {
         }
     }
 
-    async fn quarantine_file(db: Arc<Db>, payload: Value) -> Response {
+    async fn quarantine_file(
+        db: Arc<Db>,
+        payload: Value,
+        event_tx: Option<tokio::sync::broadcast::Sender<String>>,
+    ) -> Response {
         let parsed: QuarantineFilePayload = match serde_json::from_value(payload) {
             Ok(p) => p,
             Err(e) => {
@@ -552,13 +563,21 @@ impl EngineHandler {
         let path = parsed.path;
         let result = tokio::task::spawn_blocking(move || db.quarantine_file(&path, &reason)).await;
         match result {
-            Ok(Ok(item)) => match serde_json::to_value(&item) {
-                Ok(v) => Response::ok(v),
-                Err(e) => {
-                    error!(error = %e, "quarantine_file: serialization failed");
-                    Response::error(error_codes::INTERNAL_ERROR, "engine internal error")
+            Ok(Ok(item)) => {
+                publish_ipc_event(
+                    &event_tx,
+                    "quarantine.item_quarantined",
+                    "quarantine",
+                    serde_json::json!({"qId": item.q_id, "originalPath": item.original_path, "reason": item.reason}),
+                );
+                match serde_json::to_value(&item) {
+                    Ok(v) => Response::ok(v),
+                    Err(e) => {
+                        error!(error = %e, "quarantine_file: serialization failed");
+                        Response::error(error_codes::INTERNAL_ERROR, "engine internal error")
+                    }
                 }
-            },
+            }
             Ok(Err(e)) => quarantine_db_error("quarantine_file", e),
             Err(e) => {
                 error!(error = %e, "quarantine_file: task failed");
@@ -567,7 +586,11 @@ impl EngineHandler {
         }
     }
 
-    async fn restore_quarantine(db: Arc<Db>, payload: Value) -> Response {
+    async fn restore_quarantine(
+        db: Arc<Db>,
+        payload: Value,
+        event_tx: Option<tokio::sync::broadcast::Sender<String>>,
+    ) -> Response {
         let parsed: RestoreQuarantinePayload = match serde_json::from_value(payload) {
             Ok(p) => p,
             Err(e) => {
@@ -580,13 +603,21 @@ impl EngineHandler {
         let id = parsed.quarantine_id;
         let result = tokio::task::spawn_blocking(move || db.restore_quarantine(id)).await;
         match result {
-            Ok(Ok(item)) => match serde_json::to_value(&item) {
-                Ok(v) => Response::ok(v),
-                Err(e) => {
-                    error!(error = %e, "restore_quarantine: serialization failed");
-                    Response::error(error_codes::INTERNAL_ERROR, "engine internal error")
+            Ok(Ok(item)) => {
+                publish_ipc_event(
+                    &event_tx,
+                    "quarantine.item_restored",
+                    "quarantine",
+                    serde_json::json!({"qId": item.q_id, "originalPath": item.original_path}),
+                );
+                match serde_json::to_value(&item) {
+                    Ok(v) => Response::ok(v),
+                    Err(e) => {
+                        error!(error = %e, "restore_quarantine: serialization failed");
+                        Response::error(error_codes::INTERNAL_ERROR, "engine internal error")
+                    }
                 }
-            },
+            }
             Ok(Err(e)) => quarantine_db_error("restore_quarantine", e),
             Err(e) => {
                 error!(error = %e, "restore_quarantine: task failed");
@@ -624,6 +655,27 @@ impl EngineHandler {
                 Response::error(error_codes::INTERNAL_ERROR, "engine internal error")
             }
         }
+    }
+}
+
+fn publish_ipc_event(
+    tx: &Option<tokio::sync::broadcast::Sender<String>>,
+    event: &str,
+    topic: &str,
+    payload: Value,
+) {
+    let Some(tx) = tx else {
+        return;
+    };
+    let envelope = ss_ipc::protocol::EngineEventEnvelope {
+        v: PROTOCOL_VERSION,
+        event: event.to_string(),
+        topic: Some(topic.to_string()),
+        payload,
+        emitted_at: ss_core::model::now_rfc3339(),
+    };
+    if let Ok(line) = serde_json::to_string(&envelope) {
+        let _ = tx.send(line);
     }
 }
 
@@ -686,6 +738,7 @@ impl CommandHandler for EngineHandler {
         let pipe_name = self.pipe_name.clone();
         let mode = self.mode;
         let engine_version = self.engine_version;
+        let event_tx = self.event_tx.clone();
         Box::pin(async move {
             if ADMIN_COMMANDS.contains(&command.as_str()) && !ctx.elevated {
                 return Response::error(
@@ -712,8 +765,12 @@ impl CommandHandler for EngineHandler {
                 commands::GET_PROCESS_SUMMARY => Self::get_process_summary(db).await,
                 commands::LIST_PROCESSES => Self::list_processes(db, payload).await,
                 commands::LIST_PROCESS_EVENTS => Self::list_process_events(db, payload).await,
-                commands::QUARANTINE_FILE => Self::quarantine_file(db, payload).await,
-                commands::RESTORE_QUARANTINE => Self::restore_quarantine(db, payload).await,
+                commands::QUARANTINE_FILE => {
+                    Self::quarantine_file(db, payload, event_tx.clone()).await
+                }
+                commands::RESTORE_QUARANTINE => {
+                    Self::restore_quarantine(db, payload, event_tx).await
+                }
                 commands::LIST_QUARANTINE => Self::list_quarantine(db, payload).await,
                 other => Response::error(
                     error_codes::UNKNOWN_COMMAND,

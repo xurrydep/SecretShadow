@@ -18,6 +18,7 @@ pub mod server;
 
 pub use error::IpcError;
 pub use protocol::{
-    ClientContext, ErrorBody, PROTOCOL_VERSION, Request, Response, commands, error_codes,
+    ClientContext, EngineEventEnvelope, ErrorBody, PROTOCOL_VERSION, Request, Response, commands,
+    error_codes,
 };
 pub use server::{CommandHandler, ConnectionStats, IpcLimits, IpcServer};

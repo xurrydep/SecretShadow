@@ -133,6 +133,18 @@ impl Response {
     }
 }
 
+/// Server-pushed event envelope (Stage 8+ real-time stream).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EngineEventEnvelope {
+    pub v: u32,
+    pub event: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub topic: Option<String>,
+    pub payload: Value,
+    pub emitted_at: String,
+}
+
 /// Verified facts about the connected client, filled by the IPC server.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ClientContext {

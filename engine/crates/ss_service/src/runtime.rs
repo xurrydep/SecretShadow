@@ -121,20 +121,24 @@ pub async fn run_engine(
     );
 
     let stats = ConnectionStats::new();
+    let (event_tx, _) = tokio::sync::broadcast::channel::<String>(256);
     let analysis = Arc::new(crate::analysis_service::AnalysisService::new(
         Arc::clone(&db),
         ss_file_analyzer::AnalysisLimits::from_config(&config.analysis),
         config.analysis.concurrency,
     ));
-    let handler = Arc::new(EngineHandler::new(
-        Arc::clone(&db),
-        Arc::clone(&stats),
-        Arc::clone(&analysis),
-        Arc::clone(analysis.risk()),
-        pipe_name.clone(),
-        mode,
-        ENGINE_VERSION,
-    ));
+    let handler = Arc::new(
+        EngineHandler::new(
+            Arc::clone(&db),
+            Arc::clone(&stats),
+            Arc::clone(&analysis),
+            Arc::clone(analysis.risk()),
+            pipe_name.clone(),
+            mode,
+            ENGINE_VERSION,
+        )
+        .with_event_tx(event_tx.clone()),
+    );
     let server = Arc::new(
         IpcServer::new(
             pipe_name.clone(),
@@ -144,7 +148,8 @@ pub async fn run_engine(
             },
             handler,
         )
-        .with_stats(Arc::clone(&stats)),
+        .with_stats(Arc::clone(&stats))
+        .with_event_sender(event_tx.clone()),
     );
 
     // Stage 3: optional event-driven file monitor. Events are debounced by
