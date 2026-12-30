@@ -502,6 +502,23 @@ Karantina kayıtlarını sayfalar (en yeni önce). `payload` yok/null kabul edil
 ```
 
 Yanıt: `{ "total": <n>, "limit": <n>, "offset": <n>, "items": [ QuarantineItem, ... ] }`.
+### 3.17 `get_quarantine_policy` (Asama 8)
+
+Karantina politikasini doner (salt okunur). Varsayilan: otomatik karantina kapali, kullanici onayi gerekli.
+
+```json
+{ "v": 1, "id": "uuid", "command": "get_quarantine_policy" }
+```
+
+Yanit: `{ "autoQuarantine": false, "requireConfirmation": true, "quarantineDirName": "quarantine", "defaultAction": "move_to_quarantine" }`.
+
+### 3.18 Push olay zarfi (Asama 8)
+
+Motor, komut yanitlarina ek olarak baglanti uzerinde satir bazli olay zarfi gonderebilir. Istemci `ok/id` alani olmayan ve `event` alani olan zarfi push olay olarak ele almalidir.
+
+```json
+{ "v": 1, "event": "quarantine.item_quarantined", "topic": "quarantine", "emittedAt": "2026-...", "payload": { "qId": 7 } }
+```
 
 ## 5. Sürümleme Kuralları
 

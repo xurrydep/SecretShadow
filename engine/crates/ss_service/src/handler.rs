@@ -656,6 +656,34 @@ impl EngineHandler {
             }
         }
     }
+    async fn get_quarantine_policy(db: Arc<Db>) -> Response {
+        let result = tokio::task::spawn_blocking(move || {
+            let auto = db
+                .get_setting("quarantine.auto")?
+                .unwrap_or_else(|| "false".to_string());
+            let require_confirmation = db
+                .get_setting("quarantine.require_confirmation")?
+                .unwrap_or_else(|| "true".to_string());
+            Ok::<_, ss_db::DbError>(serde_json::json!({
+                "autoQuarantine": auto == "true",
+                "requireConfirmation": require_confirmation != "false",
+                "quarantineDirName": "quarantine",
+                "defaultAction": "move_to_quarantine",
+            }))
+        })
+        .await;
+        match result {
+            Ok(Ok(v)) => Response::ok(v),
+            Ok(Err(e)) => {
+                error!(error = %e, "get_quarantine_policy: database query failed");
+                Response::error(error_codes::INTERNAL_ERROR, "database query failed")
+            }
+            Err(e) => {
+                error!(error = %e, "get_quarantine_policy: task failed");
+                Response::error(error_codes::INTERNAL_ERROR, "engine internal error")
+            }
+        }
+    }
 }
 
 fn publish_ipc_event(
@@ -772,6 +800,7 @@ impl CommandHandler for EngineHandler {
                     Self::restore_quarantine(db, payload, event_tx).await
                 }
                 commands::LIST_QUARANTINE => Self::list_quarantine(db, payload).await,
+                commands::GET_QUARANTINE_POLICY => Self::get_quarantine_policy(db).await,
                 other => Response::error(
                     error_codes::UNKNOWN_COMMAND,
                     format!("unknown command: {other}"),

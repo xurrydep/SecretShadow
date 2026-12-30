@@ -505,6 +505,16 @@ async fn engine_serves_file_analysis_commands() {
     assert_eq!(q_bad["ok"], false);
     assert_eq!(q_bad["error"]["code"], "invalid_request");
 
+    let q_policy = request(
+        &mut reader,
+        &mut write_client,
+        json!({"v": PROTOCOL_VERSION, "id": "q5", "command": "get_quarantine_policy"}),
+    )
+    .await;
+    assert_eq!(q_policy["ok"], true);
+    assert_eq!(q_policy["payload"]["autoQuarantine"], false);
+    assert_eq!(q_policy["payload"]["requireConfirmation"], true);
+
     // Shutdown.
     shutdown_tx.send(true).unwrap();
     tokio::time::timeout(Duration::from_secs(10), handle)

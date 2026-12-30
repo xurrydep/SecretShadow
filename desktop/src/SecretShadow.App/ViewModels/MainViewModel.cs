@@ -120,6 +120,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
     public ObservableCollection<ProcessEventRow> ProcessRows { get; } = [];
     public ObservableCollection<QuarantineRow> QuarantineRows { get; } = [];
     public ObservableCollection<CaseRow> CaseRows { get; } = [];
+    public ObservableCollection<EventRow> TimelineRows { get; } = [];
 
     private RiskRow? _selectedRisk;
     public RiskRow? SelectedRisk
@@ -132,6 +133,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
                 SelectedRiskDetail = value is null
                     ? "Bir risk kaydı seçin."
                     : $"Dosya: {value.FileName}\nYol: {value.Path}\nPuan: {value.Score} ({value.Level})\nGerekçe: {value.Rationale}\nFaktörler:\n{value.Details}";
+                RebuildTimeline();
             }
         }
     }
@@ -431,6 +433,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
         {
             await ResetClientAsync().ConfigureAwait(true);
             var client = new EngineClient(_configuredPipeName, defaultTimeout: TimeSpan.FromSeconds(5));
+            client.EventReceived += OnEngineEvent;
             await client.ConnectAsync(TimeSpan.FromSeconds(3)).ConfigureAwait(true);
             _client = client;
         }
@@ -444,8 +447,20 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
         _client = null;
         if (client is not null)
         {
+            client.EventReceived -= OnEngineEvent;
             await client.DisposeAsync().ConfigureAwait(false);
         }
+    }
+
+    private void OnEngineEvent(object? sender, EngineEventEnvelope envelope)
+    {
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.CheckAccess())
+        {
+            _ = RefreshAsync();
+            return;
+        }
+        dispatcher.BeginInvoke(new Action(() => _ = RefreshAsync()));
     }
 
     private void ApplyStatus(EngineStatus status)
@@ -601,8 +616,8 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
     {
         QuarantineCount = page.Total.ToString("N0", CultureInfo.InvariantCulture);
         QuarantineSummaryText = page.Total == 0
-            ? "Karantinada dosya yok."
-            : $"{page.Total} karantina kaydı - son {page.Items.Count} kayıt.";
+            ? "Karantinada dosya yok. Politika: otomatik karantina kapalı, kullanıcı onayı gerekli."
+            : $"{page.Total} karantina kaydı - son {page.Items.Count} kayıt. Politika: otomatik karantina kapalı, kullanıcı onayı gerekli.";
 
         QuarantineRows.Clear();
         foreach (var item in page.Items)
@@ -619,6 +634,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
                 CanRestore = !restored,
             });
         }
+        RebuildTimeline();
     }
 
     private void ApplyQuarantineUnavailable()
@@ -657,6 +673,58 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
         {
             ErrorMessage = BuildErrorHint(ex);
             return false;
+        }
+    }
+    private void RebuildTimeline()
+    {
+        TimelineRows.Clear();
+        var selectedPath = SelectedRisk?.Path;
+        var selectedName = SelectedRisk?.FileName;
+        if (string.IsNullOrWhiteSpace(selectedPath))
+        {
+            return;
+        }
+
+        TimelineRows.Add(new EventRow
+        {
+            Time = SelectedRisk?.Time ?? "",
+            Severity = SelectedRisk?.Level ?? "info",
+            Source = "risk",
+            Summary = $"Risk değerlendirmesi: {SelectedRisk?.Score} - {SelectedRisk?.Rationale}",
+        });
+
+        foreach (var q in QuarantineRows.Where(q => string.Equals(q.OriginalPath, selectedPath, StringComparison.OrdinalIgnoreCase)))
+        {
+            TimelineRows.Add(new EventRow
+            {
+                Time = q.Time,
+                Severity = "high",
+                Source = "quarantine",
+                Summary = $"{q.Status}: {q.Reason} ({q.OriginalPath})",
+            });
+        }
+
+        foreach (var p in ProcessRows.Where(p => !string.IsNullOrWhiteSpace(selectedName) &&
+                     (p.ImagePath?.Contains(selectedName!, StringComparison.OrdinalIgnoreCase) == true)))
+        {
+            TimelineRows.Add(new EventRow
+            {
+                Time = p.Time,
+                Severity = "medium",
+                Source = "process",
+                Summary = $"{p.EventType} PID={p.Pid} {p.ImagePath}",
+            });
+        }
+
+        foreach (var e in Events.Take(10))
+        {
+            TimelineRows.Add(new EventRow
+            {
+                Time = e.Time,
+                Severity = e.Severity,
+                Source = e.Source,
+                Summary = e.Summary,
+            });
         }
     }
 

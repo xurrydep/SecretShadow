@@ -110,6 +110,12 @@ pub async fn run_engine(
         }),
     ))?;
     db.append_audit("ss_service", "engine.start", &pipe_name, "ok")?;
+    if db.get_setting("quarantine.auto")?.is_none() {
+        db.set_setting("quarantine.auto", "false")?;
+    }
+    if db.get_setting("quarantine.require_confirmation")?.is_none() {
+        db.set_setting("quarantine.require_confirmation", "true")?;
+    }
 
     info!(
         version = ENGINE_VERSION,

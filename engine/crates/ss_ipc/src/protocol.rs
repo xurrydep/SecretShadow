@@ -44,6 +44,8 @@ pub mod commands {
     pub const RESTORE_QUARANTINE: &str = "restore_quarantine";
     /// Lists quarantine items with pagination.
     pub const LIST_QUARANTINE: &str = "list_quarantine";
+    /// Returns quarantine policy settings (Stage 8).
+    pub const GET_QUARANTINE_POLICY: &str = "get_quarantine_policy";
 }
 
 /// Stable error codes returned in `Response::error.code`.

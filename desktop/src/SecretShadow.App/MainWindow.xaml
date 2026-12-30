@@ -286,11 +286,38 @@
                     </Border>
                 </Grid>
 
-                <Border Grid.Row="5" BorderBrush="{StaticResource DividerBrush}" BorderThickness="1" CornerRadius="6" Padding="8" Margin="0,8,0,0">
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" Height="60">
-                        <TextBlock Text="{Binding SelectedCaseDetail}" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
-                    </ScrollViewer>
-                </Border>
+                <Grid Grid.Row="5" Margin="0,8,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" BorderBrush="{StaticResource DividerBrush}" BorderThickness="1" CornerRadius="6" Padding="8">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Height="70">
+                            <TextBlock Text="{Binding SelectedCaseDetail}" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
+                        </ScrollViewer>
+                    </Border>
+                    <Border Grid.Column="2" BorderBrush="{StaticResource DividerBrush}" BorderThickness="1" CornerRadius="6" Padding="8">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Text="Seçili risk zaman çizelgesi" Style="{StaticResource Label}" Margin="0,0,0,4" />
+                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Height="54">
+                                <ItemsControl ItemsSource="{Binding TimelineRows}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock FontSize="11" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,2">
+                                                <Run Text="{Binding Time}" /><Run Text=" [" /><Run Text="{Binding Source}" /><Run Text="] " /><Run Text="{Binding Summary}" />
+                                            </TextBlock>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Grid>
+                    </Border>
+                </Grid>
             </Grid>
         </Border>
 <!-- Process lifecycle card -->
