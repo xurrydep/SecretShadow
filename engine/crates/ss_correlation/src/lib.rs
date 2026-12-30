@@ -2,7 +2,7 @@
 //!
 //! Pure, bounded and deterministic: groups file analyses and `file` category
 //! events by canonical path and time window, then emits explainable
-//! [`CorrelationFinding`]s with stable rule ids and Turkish texts. No I/O, no
+//! [`CorrelationFinding`]s with stable rule ids and English texts. No I/O, no
 //! database, no network; a finding is an indicator, never a verdict.
 
 use std::collections::BTreeMap;
@@ -121,7 +121,7 @@ impl Default for CorrelationOptions {
     }
 }
 
-// Stable rule specifications (Turkish, explanatory, never a verdict).
+// Stable rule specifications (English, explanatory, never a verdict).
 const R_RAPID_CHANGES: RuleSpec = RuleSpec {
     rule_id: "corr.rapid_changes",
     severity: Severity::Medium,
@@ -213,7 +213,7 @@ pub fn correlate(
                 R_RAPID_CHANGES,
                 8,
                 Some(format!(
-                    "{} olay / {} sn",
+                    "{} events / {} sec",
                     bucket.event_count,
                     span.unwrap_or(0)
                 )),
@@ -387,7 +387,7 @@ pub fn correlate(
                     key.clone(),
                     R_SUSPICIOUS_BUNDLE,
                     10,
-                    Some(format!("{count} dosya")),
+                    Some(format!("{count} files")),
                 ));
             }
         }
@@ -627,7 +627,7 @@ mod tests {
             category: "file".to_string(),
             severity: Severity::Info,
             source: "file-analyzer".to_string(),
-            summary: "Dosya analiz edildi".to_string(),
+            summary: "File analyzed".to_string(),
             details: json!({"path": path}),
         }
     }
@@ -695,7 +695,7 @@ mod tests {
         );
         let exe = analysis(
             2,
-            &format!("{dir}\\ kurulum.exe"),
+            &format!("{dir}\\ setup.exe"),
             "2026-12-30T10:01:00.000Z",
             "pe",
             25,
@@ -704,7 +704,7 @@ mod tests {
         let cases = correlate(&[zip, exe], &[], &[], &CorrelationOptions::default());
         let exe_case = cases
             .iter()
-            .find(|c| c.file_name.contains("kurulum.exe"))
+            .find(|c| c.file_name.contains("setup.exe"))
             .expect("executable case must exist");
         assert!(
             exe_case
@@ -717,7 +717,7 @@ mod tests {
 
     #[test]
     fn directory_bundle_and_encoded_chain_produce_explainable_rules() {
-        let dir = r"C:\Users\exsel\AppData\Local\Temp\islem";
+        let dir = r"C:\Users\exsel\AppData\Local\Temp\task";
         let enc = analysis(
             1,
             &format!("{dir}\\a.ps1"),
@@ -779,7 +779,7 @@ mod tests {
 
     #[test]
     fn process_image_matching_an_analyzed_file_adds_explainable_rules() {
-        let path = r"C:\Users\exsel\Downloads\kurulum.exe";
+        let path = r"C:\Users\exsel\Downloads\setup.exe";
         let a = analysis(
             1,
             path,

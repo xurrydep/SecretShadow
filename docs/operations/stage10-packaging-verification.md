@@ -1,17 +1,17 @@
-﻿# Asama 10 - Paketleme, Kurulum ve Dogrulama (Sertlestirme)
+﻿# Stage 10 - Packaging, Installation, and Verification (Hardening)
 
-## Kapsam
-- Release build/publish scriptleri eklendi.
-- Servis kurulumu/kaldirma adimlari ve dogrulama kontrol listesi belgelendi.
-- Guvenlik/varsayilanlar gozden gecirildi (dokumantasyon).
+## Scope
+- Release build/publish scripts were added.
+- Service install/uninstall steps and a verification checklist were documented.
+- Security/defaults were reviewed (documentation).
 
-## Build / Publish (bu shell'de dogrulanabilir)
+## Build / Publish (verifiable in this shell)
 
-### Motor (release)
+### Engine (release)
 ```powershell
 cd engine
 cargo build --release -p ss_service
-# cikti: engine\target\release\secretshadow-engine.exe
+# output: engine\target\release\secretshadow-engine.exe
 ```
 
 ### Desktop (Release build)
@@ -19,38 +19,38 @@ cargo build --release -p ss_service
 dotnet build desktop\SecretShadow.slnx -c Release
 ```
 
-### Desktop publish (framework-dependent, guvenli varsayilan)
+### Desktop publish (framework-dependent, safe default)
 ```powershell
 .\scripts\publish-desktop.ps1
-# cikti: artifacts\desktop\win-x64\
+# output: artifacts\desktop\win-x64\
 ```
-Not: Self-contained/trim varsayilan olarak kapali (WPF uyumu). Boyut optimizasyonu "Son Optimizasyon Asamasi"nda.
+Note: Self-contained/trim is off by default (WPF compatibility). Size optimization is planned for the final optimization stage.
 
-### Tek komut (release build)
+### Single command (release build)
 ```powershell
 .\scripts\build-release.ps1
 ```
 
-## Windows Servisi Kurulum (YONETICI GEREKIR - bu shell'de calistirilmadi)
+## Windows Service Install (ADMIN REQUIRED - not executed in this shell)
 
-> Bu adimlar yonetici PowerShell gerektirir. Bu gelistirme shell'inde SCM dogrulamasi yapilmamistir.
+> These steps require an Administrator PowerShell. SCM verification was not performed in this development shell.
 
-1. Release motoru derle: `.\scripts\build-release.ps1`
-2. Servisi kur (Administrator PowerShell): `.\scripts\install-service.ps1`
-   - Varsayilan ikili: `engine\target\release\secretshadow-engine.exe`
-   - Varsayilan veri dizini: `%ProgramData%\SecretShadow`
-3. Durum kontrolu: `Get-Service SecretShadowEngine` / `sc.exe query SecretShadowEngine`
-4. Log kontrolu: `%ProgramData%\SecretShadow\logs\`
-5. Durdur/kaldir: `.\scripts\uninstall-service.ps1` (veri korunur) / `-RemoveData` (veriyi de siler)
+1. Build release engine: `.\scripts\build-release.ps1`
+2. Install service (Administrator PowerShell): `.\scripts\install-service.ps1`
+   - Default binary: `engine\target\release\secretshadow-engine.exe`
+   - Default data directory: `%ProgramData%\SecretShadow`
+3. Status check: `Get-Service SecretShadowEngine` / `sc.exe query SecretShadowEngine`
+4. Log check: `%ProgramData%\SecretShadow\logs\`
+5. Stop/remove: `.\scripts\uninstall-service.ps1` (keeps data) / `-RemoveData` (also deletes data)
 
-## Guvenlik Varsayilanlari
-- Named Pipe: yerel-only, DACL sinirli (SYSTEM/Administrators/Interactive).
-- IPC: JSON-lines, boyut siniri, surum kontrolu, strict payload dogrulamasi.
-- Karantina: tasima (rename) + cross-volume fallback; otomatik karantina/silme yok; kullanici onayi gerekli.
-- DB/log/data: `%ProgramData%\SecretShadow` (servis) / yerel data dir (console); install script ACL kisitlar.
-- Bounded channels / backpressure: monitor ve IPC tarafinda mevcut.
+## Security Defaults
+- Named Pipe: local-only, DACL-restricted (SYSTEM/Administrators/Interactive).
+- IPC: JSON-lines, size limit, version check, strict payload validation.
+- Quarantine: move (rename) + cross-volume fallback; no auto-quarantine/delete; user confirmation required.
+- DB/log/data: `%ProgramData%\SecretShadow` (service) / local data dir (console); install script restricts ACL.
+- Bounded channels / backpressure: present on monitor and IPC sides.
 
-## Dogrulama Kontrol Listesi
+## Verification Checklist
 - [x] `cargo fmt --all`
 - [x] `cargo clippy --workspace --all-targets -- -D warnings`
 - [x] `cargo test --workspace`
@@ -59,10 +59,10 @@ Not: Self-contained/trim varsayilan olarak kapali (WPF uyumu). Boyut optimizasyo
 - [x] `cargo build --release -p ss_service`
 - [x] `dotnet build desktop\SecretShadow.slnx -c Release`
 - [x] `secretshadow-engine.exe --console` smoke (get_status/ping/get_quarantine_policy)
-- [ ] SCM install/start/stop (admin gerekli - bu shell'de yapilmadi)
+- [ ] SCM install/start/stop (admin required - not done in this shell)
 
-## Son Optimizasyon Asamasi (planlandi, en son)
-- `cargo clean` / `bin` `obj` temizligi (disk geri kazanimi).
-- Rust release profili optimizasyonu (strip/LTO/codegen-units) - uyumluluk testleriyle.
-- .NET publish boyut ayarlari (WPF uyumu test edilerek; trim/single-file opsiyonel).
-- Artifact/git hijyeni ve son dokuman gozden gecirme.
+## Final Optimization Stage (planned, last)
+- `cargo clean` / `bin` `obj` cleanup (disk reclaim).
+- Rust release profile optimization (strip/LTO/codegen-units) with compatibility checks.
+- .NET publish size settings (tested for WPF compatibility; trim/single-file optional).
+- Artifact/git hygiene and final documentation review.

@@ -1,39 +1,39 @@
 ﻿# Release Readiness (MVP)
 
-## Tamamlanan (bu repoda dogrulanan)
+## Completed (verified in this repo)
 - Rust engine + WPF desktop + Named Pipe JSON-lines IPC.
-- Dosya izleme, statik analiz, risk/korelasyon, surec izleme.
-- Karantina (tasi/geri al), kullanici onayi, otomatik karantina/silme yok.
-- Push olay altyapisi (file/process/quarantine).
-- Testler: `cargo test --workspace` green, `dotnet test` 19/19 green.
-- Release build + console smoke dogrulandi.
+- File monitoring, static analysis, risk/correlation, process monitoring.
+- Quarantine (move/restore), user confirmation, no auto-quarantine/delete.
+- Push event infrastructure (file/process/quarantine).
+- Tests: `cargo test --workspace` green, `dotnet test` 19/19 green.
+- Release build + console smoke verified.
 
-## Bu ortamda yapilamayan ama gerekli son dogrulama (admin makine)
-1. Yonetici PowerShell ile servis kurulumu:
+## Final verification required on an admin machine (not possible in this environment)
+1. Install service with Administrator PowerShell:
    - `.\scripts\install-service.ps1`
-2. Servis dogrulamasi:
+2. Verify service:
    - `.\scripts\verify-service-admin.ps1`
-3. Gerekirse kaldirma:
+3. Uninstall if needed:
    - `.\scripts\uninstall-service.ps1`
 
-Bu adimlar bu gelistirme shell'inde calistirilmadi (yonetici yok).
+These steps were not executed in this development shell (no admin).
 
-## Opsiyonel / dagitim icin onerilen
-- Kod imzalama sertifikasi ile engine/exe imzalama (SmartScreen/kurumsal guven).
-- Imzali installer/MSIX (opsiyonel).
+## Optional / recommended for distribution
+- Code-sign engine/exe with a signing certificate (SmartScreen/enterprise trust).
+- Signed installer/MSIX (optional).
 
-## Kapsam disi (bilincli)
-- Otomatik karantina/silme.
+## Out of scope (intentional)
+- Automatic quarantine/delete.
 - Kernel driver.
-- Ag/registry izleme.
-- Bulut/uzaktan yukleme.
+- Network/registry monitoring.
+- Cloud/remote upload.
 
-## GitHub Release (imzasiz)
-- Workflow: `.github/workflows/release.yml` (tag `v*` veya manuel).
-- Uretir: `SecretShadow-win-x64.zip`, `SecretShadow-win-x64.zip.sha256`, `SHA256SUMS.txt`.
-- Son kullanici: ZIP'i ac, `scripts\smoke-console.ps1` ile test et; servis kurulumu icin yonetici PowerShell ile `scripts\install-service.ps1`.
+## GitHub Release (unsigned)
+- Workflow: `.github/workflows/release.yml` (tag `v*` or manual).
+- Produces: `SecretShadow-win-x64.zip`, `SecretShadow-win-x64.zip.sha256`, `SHA256SUMS.txt`.
+- End user: extract ZIP, test with `scripts\smoke-console.ps1`; for service install use Administrator PowerShell with `scripts\install-service.ps1`.
 
-## Installer (imzasiz, kaynak)
+## Installer (unsigned, source)
 - Inno Setup script: `installer\SecretShadow.iss`
-- Derlemek icin: Inno Setup 6 kurulu makinede `ISCC.exe installer\SecretShadow.iss`
-- Not: Kod imzalama yok; SmartScreen uyarisi olabilir.
+- Build: on a machine with Inno Setup 6 installed, run `ISCC.exe installer\SecretShadow.iss`
+- Note: No code signing; SmartScreen warning is possible.

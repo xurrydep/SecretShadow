@@ -232,7 +232,7 @@ mod tests {
     fn analysis_is_scored_and_correlated_end_to_end() {
         let db = Arc::new(Db::open_in_memory().unwrap());
         let svc = RiskService::new(db.clone());
-        let path = r"C:\Users\exsel\Downloads\fatura.pdf.exe";
+        let path = r"C:\Users\exsel\Downloads\invoice.pdf.exe";
         let upsert = db.upsert_file(path, Some(512), None, None).unwrap();
         let hash_id = db
             .insert_file_hashes(
@@ -286,7 +286,7 @@ mod tests {
             ss_core::model::categories::FILE,
             Severity::Info,
             "file-analyzer",
-            "Dosya analiz edildi",
+            "File analyzed",
             serde_json::json!({"path": path}),
         );
         db.insert_file_event(upsert.file_id, &event).unwrap();

@@ -25,7 +25,6 @@ ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=admin
 
 [Languages]
-Name: "turkish"; MessagesFile: "compiler:Languages\Turkish.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Files]
@@ -37,10 +36,10 @@ Source: "..\artifacts\package\README.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\desktop\{#AppExeName}"
-Name: "{group}\SecretShadow Kaldir"; Filename: "{uninstallexe}"
+Name: "{group}\Uninstall SecretShadow"; Filename: "{uninstallexe}"
 
 [Run]
-Filename: "powershell.exe"; Parameters: "-ExecutionPolicy Bypass -File ""{app}\scripts\install-service.ps1"" -BinaryPath ""{app}\engine\secretshadow-engine.exe"" -DataDir ""{commonappdata}\SecretShadow"""; Flags: runhidden; StatusMsg: "SecretShadow servisi kuruluyor..."
+Filename: "powershell.exe"; Parameters: "-ExecutionPolicy Bypass -File ""{app}\scripts\install-service.ps1"" -BinaryPath ""{app}\engine\secretshadow-engine.exe"" -DataDir ""{commonappdata}\SecretShadow"""; Flags: runhidden; StatusMsg: "Installing SecretShadow service..."
 
 [UninstallRun]
 Filename: "powershell.exe"; Parameters: "-ExecutionPolicy Bypass -File ""{app}\scripts\uninstall-service.ps1"""; Flags: runhidden; RunOnceId: "SecretShadowServiceRemove"

@@ -400,7 +400,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
                         .ConfigureAwait(true);
                     QuarantinePolicy? policy = null;
                     try { policy = await _client.GetQuarantinePolicyAsync().ConfigureAwait(true); }
-                    catch (EngineRemoteException) { /* eski motor */ }
+                    catch (EngineRemoteException) { /* older engine */ }
                     ApplyQuarantine(quarantine, policy);
                 }
                 catch (EngineRemoteException)

@@ -688,7 +688,7 @@ mod tests {
                 "document",
                 Severity::Low,
                 "Temiz Office belgesi",
-                "ek kontroller yok",
+                "no additional checks",
             )
             .with_evidence("x"),
         ];

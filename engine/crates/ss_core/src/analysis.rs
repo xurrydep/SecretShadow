@@ -3,7 +3,7 @@
 //! Every format analyser (PE, script, document, archive, ...) reports its
 //! observations as [`Finding`] values. A finding is never a verdict: it has a
 //! stable rule id, a severity, a short title, an explanation and (optionally)
-//! the concrete evidence that triggered it. User-facing texts are Turkish
+//! the concrete evidence that triggered it. User-facing texts are English
 //! because findings are shown in the desktop UI as-is.
 
 use serde::{Deserialize, Serialize};
@@ -16,7 +16,7 @@ use crate::model::Severity;
 pub struct Finding {
     /// Stable rule identifier, e.g. `script.encoded_command`.
     pub rule_id: String,
-    /// Short user-facing title (Turkish).
+    /// Short user-facing title (English).
     pub title: String,
     /// Longer user-facing explanation: what was observed and why it matters.
     pub explanation: String,

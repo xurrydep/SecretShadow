@@ -164,7 +164,7 @@ pub fn analyze_path(
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
         .filter(|n| !n.is_empty())
-        .unwrap_or_else(|| "dosya".to_string());
+        .unwrap_or_else(|| "file".to_string());
     let size = meta.len();
 
     if size > limits.max_file_bytes {
@@ -724,7 +724,7 @@ fn push_signature_findings(findings: &mut Vec<Finding>, info: &SignatureInfo) {
                 "signature.not_signed",
                 "signature",
                 Severity::Low,
-                "Dijital imza yok",
+                "No digital signature",
                 "Executable/installer does not contain an embedded Authenticode digital signature. Lack of signature alone does not prove malice, but the publisher cannot be cryptographically verified. Do not run files from unknown sources.",
             );
             if !evidence.is_empty() {

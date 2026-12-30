@@ -1,9 +1,9 @@
 ﻿<#
 .SYNOPSIS
-    Yerel console smoke testi (yonetici gerekmez).
+    Local console smoke test (no admin required).
 .DESCRIPTION
-    Release (veya Debug) engine'i --console modunda baslatir, Named Pipe uzerinden
-    temel komutlari dener ve kapatir.
+    Starts Release (or Debug) engine in --console mode, exercises basic Named Pipe
+    commands, and shuts it down.
 #>
 [CmdletBinding()]
 param(
@@ -16,7 +16,7 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 if (-not $EnginePath) {
     $rel = Join-Path $repoRoot 'engine\target\release\secretshadow-engine.exe'
     $dbg = Join-Path $repoRoot 'engine\target\debug\secretshadow-engine.exe'
-    if (Test-Path $rel) { $EnginePath = $rel } elseif (Test-Path $dbg) { $EnginePath = $dbg } else { throw 'Engine bulunamadi. Once build alin.' }
+    if (Test-Path $rel) { $EnginePath = $rel } elseif (Test-Path $dbg) { $EnginePath = $dbg } else { throw 'Engine not found. Build first.' }
 }
 $EnginePath = (Resolve-Path -LiteralPath $EnginePath).Path
 $data = Join-Path $env:TEMP ('opencode\ss-smoke-' + [Guid]::NewGuid().ToString('N'))
@@ -33,9 +33,9 @@ try {
     $status = Send @{v=1;id='s1';command='get_status'}
     $ping = Send @{v=1;id='p1';command='ping'}
     $policy = Send @{v=1;id='q1';command='get_quarantine_policy'}
-    if (-not $status.ok) { throw "get_status basarisiz" }
-    if (-not $ping.ok) { throw "ping basarisiz" }
-    if (-not $policy.ok) { throw "get_quarantine_policy basarisiz" }
+    if (-not $status.ok) { throw "get_status failed" }
+    if (-not $ping.ok) { throw "ping failed" }
+    if (-not $policy.ok) { throw "get_quarantine_policy failed" }
     Write-Host "SMOKE OK" -ForegroundColor Green
     Write-Host ("  status=" + $status.payload.mode + " pipe=" + $status.payload.ipc.pipeName)
     Write-Host ("  policy.autoQuarantine=" + $policy.payload.autoQuarantine + " requireConfirmation=" + $policy.payload.requireConfirmation)

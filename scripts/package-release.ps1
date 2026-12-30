@@ -1,9 +1,9 @@
 ﻿<#
 .SYNOPSIS
-    Release paket klasoru olusturur ve SHA256 checksum uretir.
+    Creates a release package folder and generates SHA256 checksums.
 .DESCRIPTION
-    Mevcut release build/publish ciktilarini toplar. Gerekirse once build-release/publish calistirin.
-    Kod imzalama yapmaz.
+    Collects existing release build/publish outputs. Run build-release/publish first if needed.
+    Does not perform code signing.
 #>
 [CmdletBinding()]
 param(
@@ -17,7 +17,7 @@ $engineExe = Join-Path $repoRoot 'engine\target\release\secretshadow-engine.exe'
 $desktopPublish = Join-Path $repoRoot 'artifacts\desktop\win-x64'
 $desktopBuild = Join-Path $repoRoot 'desktop\src\SecretShadow.App\bin\Release\net10.0-windows'
 
-if (-not (Test-Path $engineExe)) { throw "Release engine yok: $engineExe. Once .\scripts\build-release.ps1" }
+if (-not (Test-Path $engineExe)) { throw "Release engine not found: $engineExe. Run .\scripts\build-release.ps1 first." }
 
 if (Test-Path $OutputDir) { Remove-Item -Recurse -Force $OutputDir }
 New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
@@ -32,7 +32,7 @@ if (Test-Path $desktopPublish) {
 } elseif (Test-Path $desktopBuild) {
     Copy-Item (Join-Path $desktopBuild '*') (Join-Path $OutputDir 'desktop') -Recurse -Force
 } else {
-    throw "Desktop Release cikti yok. Once build-release veya publish-desktop calistirin."
+    throw "Desktop Release output not found. Run build-release or publish-desktop first."
 }
 
 Copy-Item (Join-Path $repoRoot 'scripts\install-service.ps1') (Join-Path $OutputDir 'scripts\') -Force
@@ -50,5 +50,5 @@ Get-ChildItem -Path $OutputDir -Recurse -File | Where-Object { $_.Name -ne 'SHA2
     "$hash *$rel"
 } | Set-Content -Path $checksumPath -Encoding UTF8
 
-Write-Host "Paket hazir: $OutputDir" -ForegroundColor Green
+Write-Host "Package ready: $OutputDir" -ForegroundColor Green
 Write-Host "Checksum: $checksumPath"

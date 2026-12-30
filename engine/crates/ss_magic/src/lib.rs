@@ -739,10 +739,7 @@ mod tests {
 
     #[test]
     fn extension_helpers_and_matching() {
-        assert_eq!(
-            extension_of(r"C:\Users\x\Dosya.TXT").as_deref(),
-            Some("txt")
-        );
+        assert_eq!(extension_of(r"C:\Users\x\File.TXT").as_deref(), Some("txt"));
         assert_eq!(extension_of("noext"), None);
         assert_eq!(extension_of("archive.tar.gz").as_deref(), Some("gz"));
         assert_eq!(normalize_extension(".EXE"), Some("exe".to_string()));

@@ -323,21 +323,21 @@ public class EngineClientTests
             if (command == "get_file_risk")
             {
                 await conn.SendRawAsync("""
-                    {"v":1,"id":"__ID__","ok":true,"payload":{"assessmentId":7,"analysisId":3,"fileId":5,"canonicalPath":"C:\\Users\\exsel\\Downloads\\fatura.pdf.exe","fileName":"fatura.pdf.exe","assessedAt":"2026-12-30T10:00:01.000Z","score":83,"level":"critical","factors":[{"ruleId":"risk.double_extension","title":"Ã‡ift uzantÄ±lÄ± dosya adÄ±","explanation":"AÃ§Ä±klama","points":15}],"rationale":"Risk puanÄ± 83/100 (kritik).","caseBonus":8}}
+                    {"v":1,"id":"__ID__","ok":true,"payload":{"assessmentId":7,"analysisId":3,"fileId":5,"canonicalPath":"C:\\Users\\user\\Downloads\\invoice.pdf.exe","fileName":"invoice.pdf.exe","assessedAt":"2026-12-30T10:00:01.000Z","score":83,"level":"critical","factors":[{"ruleId":"risk.double_extension","title":"Double-extension file name","explanation":"Description","points":15}],"rationale":"Risk score 83/100 (critical).","caseBonus":8}}
                     """.Replace("__ID__", id, StringComparison.Ordinal));
                 return;
             }
             if (command == "list_risk_assessments")
             {
                 await conn.SendRawAsync("""
-                    {"v":1,"id":"__ID__","ok":true,"payload":{"total":1,"limit":25,"offset":0,"items":[{"assessmentId":7,"analysisId":3,"fileId":5,"canonicalPath":"C:\\Users\\exsel\\Downloads\\fatura.pdf.exe","fileName":"fatura.pdf.exe","assessedAt":"2026-12-30T10:00:01.000Z","score":83,"level":"critical","factors":[],"rationale":"Risk puanÄ± 83/100 (kritik).","caseBonus":8}]}}
+                    {"v":1,"id":"__ID__","ok":true,"payload":{"total":1,"limit":25,"offset":0,"items":[{"assessmentId":7,"analysisId":3,"fileId":5,"canonicalPath":"C:\\Users\\user\\Downloads\\invoice.pdf.exe","fileName":"invoice.pdf.exe","assessedAt":"2026-12-30T10:00:01.000Z","score":83,"level":"critical","factors":[],"rationale":"Risk score 83/100 (critical).","caseBonus":8}]}}
                     """.Replace("__ID__", id, StringComparison.Ordinal));
                 return;
             }
             if (command == "list_correlation_cases")
             {
                 await conn.SendRawAsync("""
-                    {"v":1,"id":"__ID__","ok":true,"payload":{"total":1,"limit":25,"offset":0,"items":[{"caseId":"case-0000000000000001","canonicalPath":"C:\\Users\\exsel\\Downloads\\fatura.pdf.exe","fileName":"fatura.pdf.exe","firstSeenAt":"2026-12-30T10:00:00.000Z","lastSeenAt":"2026-12-30T10:01:00.000Z","eventCount":3,"analysisCount":2,"riskBonus":8,"totalRiskScore":91,"ruleIds":["corr.rapid_changes"],"findings":[{"ruleId":"corr.rapid_changes","severity":"medium","title":"KÄ±sa sÃ¼rede tekrarlanan dosya deÄŸiÅŸiklikleri","explanation":"AÃ§Ä±klama"}]}]}}
+                    {"v":1,"id":"__ID__","ok":true,"payload":{"total":1,"limit":25,"offset":0,"items":[{"caseId":"case-0000000000000001","canonicalPath":"C:\\Users\\user\\Downloads\\invoice.pdf.exe","fileName":"invoice.pdf.exe","firstSeenAt":"2026-12-30T10:00:00.000Z","lastSeenAt":"2026-12-30T10:01:00.000Z","eventCount":3,"analysisCount":2,"riskBonus":8,"totalRiskScore":91,"ruleIds":["corr.rapid_changes"],"findings":[{"ruleId":"corr.rapid_changes","severity":"medium","title":"Rapid repeated file changes","explanation":"Description"}]}]}}
                     """.Replace("__ID__", id, StringComparison.Ordinal));
                 return;
             }
@@ -353,7 +353,7 @@ public class EngineClientTests
         Assert.Equal(1, summary.HighRiskCases);
         Assert.Equal(1, summary.LevelCounts["high"]);
 
-        var risk = await client.GetFileRiskAsync(new GetFileRiskRequest { Path = @"C:\Users\exsel\Downloads\fatura.pdf.exe" })
+        var risk = await client.GetFileRiskAsync(new GetFileRiskRequest { Path = @"C:\Users\exsel\Downloads\invoice.pdf.exe" })
             .WaitAsync(TestTimeout);
         Assert.Equal(83, risk.Score);
         Assert.Equal("critical", risk.Level);
@@ -362,7 +362,7 @@ public class EngineClientTests
         var assessments = await client.ListRiskAssessmentsAsync(new RiskPageRequest { Limit = 25, MinScore = 50 })
             .WaitAsync(TestTimeout);
         Assert.Equal(1, assessments.Total);
-        Assert.Equal("fatura.pdf.exe", Assert.Single(assessments.Items).FileName);
+        Assert.Equal("invoice.pdf.exe", Assert.Single(assessments.Items).FileName);
 
         var cases = await client.ListCorrelationCasesAsync(new RiskPageRequest { Limit = 25 })
             .WaitAsync(TestTimeout);
@@ -388,14 +388,14 @@ public class EngineClientTests
             if (command == "list_processes")
             {
                 await conn.SendRawAsync("""
-                    {"v":1,"id":"__ID__","ok":true,"payload":{"total":1,"limit":25,"offset":0,"items":[{"procUid":9,"pid":4242,"ppid":1,"imagePath":"C:\\Users\\exsel\\Downloads\\kurulum.exe","integrity":"high","sessionId":1,"sessionUser":"exsel","startTime":"2026-12-30T10:00:00.000Z","elevated":true}]}}
+                    {"v":1,"id":"__ID__","ok":true,"payload":{"total":1,"limit":25,"offset":0,"items":[{"procUid":9,"pid":4242,"ppid":1,"imagePath":"C:\\Users\\exsel\\Downloads\\setup.exe","integrity":"high","sessionId":1,"sessionUser":"exsel","startTime":"2026-12-30T10:00:00.000Z","elevated":true}]}}
                     """.Replace("__ID__", id, StringComparison.Ordinal));
                 return;
             }
             if (command == "list_process_events")
             {
                 await conn.SendRawAsync("""
-                    {"v":1,"id":"__ID__","ok":true,"payload":{"total":1,"limit":25,"offset":0,"items":[{"eventId":3,"procUid":9,"pid":4242,"eventType":"created","occurredAt":"2026-12-30T10:00:00.000Z","imagePath":"C:\\Users\\exsel\\Downloads\\kurulum.exe","sessionId":1,"details":{"pid":4242}}]}}
+                    {"v":1,"id":"__ID__","ok":true,"payload":{"total":1,"limit":25,"offset":0,"items":[{"eventId":3,"procUid":9,"pid":4242,"eventType":"created","occurredAt":"2026-12-30T10:00:00.000Z","imagePath":"C:\\Users\\exsel\\Downloads\\setup.exe","sessionId":1,"details":{"pid":4242}}]}}
                     """.Replace("__ID__", id, StringComparison.Ordinal));
                 return;
             }

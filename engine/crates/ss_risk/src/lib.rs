@@ -2,7 +2,7 @@
 //!
 //! Deterministic, explainable scoring over a stored [`FileAnalysisRecord`].
 //! Every point comes from a named [`RiskFactor`] with a stable `ruleId` and
-//! Turkish explanation. No verdicts, no auto-remediation, no opaque model.
+//! English explanation. No verdicts, no auto-remediation, no opaque model.
 
 use serde::{Deserialize, Serialize};
 use ss_core::model::Severity;
@@ -37,7 +37,7 @@ pub struct RiskAssessment {
     pub score: u8,
     pub level: Severity,
     pub factors: Vec<RiskFactor>,
-    /// Turkish human-readable summary of the contributing factors.
+    /// Human-readable summary of the contributing factors.
     pub rationale: String,
 }
 
@@ -362,8 +362,8 @@ mod tests {
         FileAnalysisRecord {
             analysis_id: 1,
             file_id: 1,
-            canonical_path: r"C:\Users\exsel\Downloads\fatura.pdf.exe".to_string(),
-            file_name: "fatura.pdf.exe".to_string(),
+            canonical_path: r"C:\Users\exsel\Downloads\invoice.pdf.exe".to_string(),
+            file_name: "invoice.pdf.exe".to_string(),
             size_bytes: Some(4096),
             analyzed_at: "2026-12-30T10:00:00.000Z".to_string(),
             real_type: Some(real_type.to_string()),

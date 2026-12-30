@@ -1,16 +1,16 @@
-﻿# Asama 9 - Push Genisletme ve Politika Gorunumu
+﻿# Stage 9 - Push Expansion and Policy Visibility
 
-## Kapsam
-- Push yayinlari genisletildi: `file.analyzed` (analysis_service) ve `process.created`/`process.exited` (process monitor) olaylari IPC event zarfiyla yayinlanir.
-- WPF istemcisi mevcut `EventReceived` aboneligiyle bu olaylarda gorunumu yeniler.
-- Zaman cizelgesi secili risk icin mevcut veriden (risk + karantina + ilgili surec + son olaylar) gosterilir.
-- `get_quarantine_policy` icin .NET DTO/client metodu eklendi; WPF politika degerini motordan salt-okunur gosterir.
+## Scope
+- Push publishing expanded: `file.analyzed` (analysis_service) and `process.created`/`process.exited` (process monitor) events are published via IPC event envelope.
+- WPF client refreshes the view on these events through the existing `EventReceived` subscription.
+- Timeline for the selected risk is shown from available data (risk + quarantine + related process + recent events).
+- Added .NET DTO/client method for `get_quarantine_policy`; WPF shows policy value from engine as read-only.
 
-## Guvenlik/Politika
-- Otomatik karantina/silme yok; kullanici onayi zorunlu.
-- Karantina komutlari mevcut politika ile (DACL + dogrulama + UI onayi).
+## Security/Policy
+- No automatic quarantine/delete; user confirmation required.
+- Quarantine commands follow existing policy (DACL + validation + UI confirmation).
 
-## Sinirlar
-- Push olaylari hafif ozet tasir; tam gecmis DB sorgularindan gelir.
-- Zaman cizelgesi tam olay deposu sorgusu degil, mevcut verinin birlesimidir.
-- Servis SCM/installer dogrulamasi bu asamada yapilmadi (Asama 10).
+## Limits
+- Push events carry lightweight summaries; full history comes from DB queries.
+- Timeline is a composition of available data, not a full event-store history query.
+- Service SCM/installer verification was not performed in this stage (Stage 10).

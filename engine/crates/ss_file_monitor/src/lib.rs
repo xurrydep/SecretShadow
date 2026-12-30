@@ -39,9 +39,9 @@ const STOP_POLL_MS: u64 = 50;
 /// Error returned by [`FileMonitor::start`].
 #[derive(Debug, thiserror::Error)]
 pub enum MonitorError {
-    #[error("dosya izleyici başlatılamadı: {0}")]
+    #[error("failed to start file watcher: {0}")]
     Watcher(#[from] notify::Error),
-    #[error("izlenecek geçerli klasör bulunamadı")]
+    #[error("no valid folders to watch")]
     NoWatchedDirectories,
 }
 
@@ -224,7 +224,7 @@ impl FileMonitor {
                         }
                     }
                     Err(err) => {
-                        tracing::warn!(error = %err, "dosya izleyici hatası");
+                        tracing::warn!(error = %err, "file watcher error");
                     }
                 },
             )?;
@@ -234,7 +234,7 @@ impl FileMonitor {
         let mut last_error: Option<notify::Error> = None;
         for dir in &options.directories {
             if !dir.is_dir() {
-                tracing::debug!(path = %dir.display(), "izlenecek klasör yok, atlanıyor");
+                tracing::debug!(path = %dir.display(), "watch folder does not exist, skipping");
                 continue;
             }
             let mode = if options.recursive {
@@ -245,7 +245,7 @@ impl FileMonitor {
             match watcher.watch(dir, mode) {
                 Ok(()) => watched_dirs.push(dir.clone()),
                 Err(err) => {
-                    tracing::warn!(path = %dir.display(), error = %err, "klasör izlenemedi");
+                    tracing::warn!(path = %dir.display(), error = %err, "failed to watch folder");
                     last_error = Some(err);
                 }
             }
@@ -281,7 +281,7 @@ impl FileMonitor {
             directories = watched_dirs.len(),
             debounce_ms = options.debounce_ms,
             queue_capacity = options.queue_capacity,
-            "dosya izleyici başladı"
+            "file watcher started"
         );
 
         Ok((
@@ -392,7 +392,7 @@ fn debounce_loop(
                     Ok(()) => {}
                     Err(mpsc::error::TrySendError::Full(_)) => {
                         dropped.fetch_add(1, Ordering::Relaxed);
-                        tracing::warn!(path = %path.display(), "dosya olay kuyruğu dolu, olay atlandı");
+                        tracing::warn!(path = %path.display(), "file event queue full, event dropped");
                     }
                     Err(mpsc::error::TrySendError::Closed(_)) => return,
                 }

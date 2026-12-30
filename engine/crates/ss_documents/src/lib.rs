@@ -1024,7 +1024,7 @@ pub fn analyze_lnk(bytes: &[u8]) -> Result<LnkAnalysis, DocError> {
     // LinkTargetIDList
     if flags & LNK_FLAG_ID_LIST != 0 {
         let id_list_size =
-            read_u16_le(bytes, pos).ok_or_else(|| parse_error("IDList yok"))? as usize;
+            read_u16_le(bytes, pos).ok_or_else(|| parse_error("IDList missing"))? as usize;
         pos = pos
             .checked_add(2)
             .and_then(|p| p.checked_add(id_list_size))

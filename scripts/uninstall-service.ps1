@@ -1,17 +1,17 @@
 <#
 .SYNOPSIS
-    SecretShadowEngine Windows servisini durdurur ve kaldirir.
+    Stops and removes the SecretShadowEngine Windows service.
 
 .DESCRIPTION
-    Yonetici (Administrator) yetkisi gerektirir. Servisi durdurur, SCM
-    kaydini siler ve kaydin kaldirilmasini bekler.
+    Requires Administrator privileges. Stops the service, deletes the SCM
+    registration, and waits for removal.
 
-    Veri dizini (veritabani, gunlukler, yapilandirma) VARSAYILAN OLARAK
-    SILINMEZ; adli/teshis verisi korunur. Silmek icin -RemoveData kullanin
-    ( yalnizca servis kaydindaki veri dizini silinir ).
+    The data directory (database, logs, configuration) is NOT deleted by default;
+    forensic/diagnostic data is preserved. Use -RemoveData to delete it
+    (only the data directory recorded in the service command line is removed).
 
 .PARAMETER RemoveData
-    Servis kaldirildiktan sonra veri dizinini de siler. Varsayilan: kapali.
+    Also deletes the data directory after service removal. Default: off.
 
 .EXAMPLE
     .\scripts\uninstall-service.ps1
@@ -32,14 +32,14 @@ function Test-IsAdministrator {
 }
 
 if (-not (Test-IsAdministrator)) {
-    throw "Bu betik yonetici olarak calistirilmalidir (PowerShell'i 'Run as administrator' ile acin)."
+    throw "This script must be run as Administrator (open PowerShell with 'Run as administrator')."
 }
 
 $service = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
 $dataDir = $null
 
 if ($service) {
-    # Kayitli veri dizinini servis komut satirindan oku (yalnizca -RemoveData icin).
+    # Read registered data directory from service command line (only for -RemoveData).
     $cim = Get-CimInstance Win32_Service -Filter "Name='$serviceName'" -ErrorAction SilentlyContinue
     if ($cim -and $cim.PathName -match '--data-dir\s+"([^"]+)"') {
         $dataDir = $Matches[1]
@@ -49,42 +49,42 @@ if ($service) {
     }
 
     if ($service.Status -ne [System.ServiceProcess.ServiceControllerStatus]::Stopped) {
-        Write-Host "Servis durduruluyor..."
+        Write-Host "Stopping service..."
         Stop-Service -Name $serviceName -Force
         $service.WaitForStatus([System.ServiceProcess.ServiceControllerStatus]::Stopped, [TimeSpan]::FromSeconds(20))
     }
 
-    Write-Host "Servis kaydi siliniyor..."
+    Write-Host "Deleting service registration..."
     & sc.exe delete $serviceName | Out-Null
     if ($LASTEXITCODE -ne 0) {
-        throw "sc.exe delete basarisiz oldu (cikis kodu $LASTEXITCODE)."
+        throw "sc.exe delete failed (exit code $LASTEXITCODE)."
     }
 
-    # SCM kaydi bazen birkac saniye icinde kalkar; servis artik gorunmeyene kadar bekle.
+    # SCM registration may take a few seconds to disappear; wait until service is no longer visible.
     $deadline = (Get-Date).AddSeconds(20)
     while ((Get-Service -Name $serviceName -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) {
         Start-Sleep -Milliseconds 250
     }
     if (Get-Service -Name $serviceName -ErrorAction SilentlyContinue) {
-        Write-Warning "Servis silme islemi bekliyor (acik dosya tutamaclari olabilir). Biraz sonra 'sc.exe query $serviceName' ile kontrol edin."
+        Write-Warning "Service deletion is pending (open handles may remain). Check later with: sc.exe query $serviceName"
     }
     else {
-        Write-Host "SecretShadowEngine kaldirildi." -ForegroundColor Green
+        Write-Host "SecretShadowEngine removed." -ForegroundColor Green
     }
 }
 else {
-    Write-Host "SecretShadowEngine kurulu degil; kaldirilacak servis yok."
+    Write-Host "SecretShadowEngine is not installed; nothing to remove."
 }
 
 if ($RemoveData) {
     if ($dataDir -and (Test-Path -LiteralPath $dataDir)) {
-        Write-Host "Veri dizini siliniyor: $dataDir"
+        Write-Host "Deleting data directory: $dataDir"
         Remove-Item -LiteralPath $dataDir -Recurse -Force
     }
     else {
-        Write-Host "Silinecek kayitli veri dizini bulunamadi veya zaten yok."
+        Write-Host "No registered data directory found to delete, or it does not exist."
     }
 }
 elseif ($dataDir) {
-    Write-Host "Veri dizini korundu: $dataDir (silmek icin -RemoveData kullanin)."
+    Write-Host "Data directory preserved: $dataDir (use -RemoveData to delete)."
 }

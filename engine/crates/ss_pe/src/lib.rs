@@ -374,7 +374,7 @@ pub fn analyze(bytes: &[u8]) -> Result<PeAnalysis, PeError> {
         INPUT_CAPTURE_APIS,
         "pe.import_input_capture",
         Severity::Medium,
-        "Klavye/fare izleme veya kanca API'leri",
+        "Keyboard/mouse monitoring or hook APIs",
         "Imported functions can monitor keystrokes or install system-wide hooks. This technique is used in credential theft.",
     );
     check_import_group(

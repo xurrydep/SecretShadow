@@ -559,7 +559,7 @@ mod tests {
                 severity: Severity::Medium,
                 title: "Rapid change".to_string(),
                 explanation: "Description".to_string(),
-                evidence: Some("3 olay".to_string()),
+                evidence: Some("3 events".to_string()),
             }],
         };
         db.upsert_correlation_case(&case).unwrap();

@@ -1,10 +1,10 @@
 ﻿<#
 .SYNOPSIS
-    SecretShadow desktop uygulamasini publish eder (framework-dependent, Release).
+    Publishes the SecretShadow desktop app (framework-dependent, Release).
 
 .DESCRIPTION
-    Self-contained/trim varsayilan olarak KAPALI (WPF uyumlulugu icin guvenli varsayilan).
-    Son optimizasyon asamasinda boyut ayarlari ayri degerlendirilir.
+    Self-contained/trim is OFF by default (safe default for WPF compatibility).
+    Size optimizations can be evaluated separately in a final optimization stage.
 
 .EXAMPLE
     .\scripts\publish-desktop.ps1
@@ -18,7 +18,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$dotnet = if (Get-Command dotnet -ErrorAction SilentlyContinue) { 'dotnet' } elseif (Test-Path (Join-Path $env:USERPROFILE '.dotnet\dotnet.exe')) { Join-Path $env:USERPROFILE '.dotnet\dotnet.exe' } else { throw 'dotnet bulunamadi.' }
+$dotnet = if (Get-Command dotnet -ErrorAction SilentlyContinue) { 'dotnet' } elseif (Test-Path (Join-Path $env:USERPROFILE '.dotnet\dotnet.exe')) { Join-Path $env:USERPROFILE '.dotnet\dotnet.exe' } else { throw 'dotnet not found.' }
 $project = Join-Path $repoRoot 'desktop\src\SecretShadow.App\SecretShadow.App.csproj'
 $out = Join-Path $repoRoot ("artifacts\desktop\" + $Runtime)
 
@@ -26,6 +26,6 @@ $args = @('publish', $project, '-c', 'Release', '-r', $Runtime, '-o', $out)
 if ($SelfContained) { $args += @('--self-contained', 'true') } else { $args += @('--self-contained', 'false') }
 
 & $dotnet @args
-if ($LASTEXITCODE -ne 0) { throw "dotnet publish basarisiz ($LASTEXITCODE)" }
+if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed ($LASTEXITCODE)" }
 
-Write-Host "Desktop publish tamam: $out" -ForegroundColor Green
+Write-Host "Desktop publish complete: $out" -ForegroundColor Green

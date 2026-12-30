@@ -186,7 +186,7 @@ fn persist_event(
 fn file_name_of(path: Option<&str>) -> String {
     path.and_then(|p| std::path::Path::new(p).file_name())
         .map(|n| n.to_string_lossy().to_string())
-        .unwrap_or_else(|| "bilinmeyen".to_string())
+        .unwrap_or_else(|| "unknown".to_string())
 }
 
 fn is_user_writable(path: Option<&str>) -> bool {
@@ -212,7 +212,7 @@ mod tests {
         ProcessInfo {
             pid: 7777,
             ppid: Some(1),
-            image_path: Some(r"C:\Users\exsel\Downloads\kurulum.exe".to_string()),
+            image_path: Some(r"C:\Users\exsel\Downloads\setup.exe".to_string()),
             user_sid: None,
             integrity: Some("high".to_string()),
             session_id: Some(1),
