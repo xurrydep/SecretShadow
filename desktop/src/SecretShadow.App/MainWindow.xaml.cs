@@ -29,8 +29,8 @@ public partial class MainWindow : Window
         }
 
         var confirm = System.Windows.MessageBox.Show(
-            $"Bu dosya karantinaya taşınacak (orijinal konumdan kaldırılacak):\n\n{path}\n\nDevam edilsin mi?",
-            "Karantina Onayı",
+            $"This file will be moved to quarantine (removed from its original location). Continue?\n\n{path}",
+            "Quarantine Confirmation",
             System.Windows.MessageBoxButton.YesNo,
             System.Windows.MessageBoxImage.Warning);
         if (confirm != System.Windows.MessageBoxResult.Yes)
@@ -41,7 +41,7 @@ public partial class MainWindow : Window
         var ok = await _viewModel.QuarantinePathAsync(path, "user_confirmed_risk");
         if (!ok && !string.IsNullOrWhiteSpace(_viewModel.ErrorMessage))
         {
-            System.Windows.MessageBox.Show(_viewModel.ErrorMessage, "Karantina Hatası", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
+            System.Windows.MessageBox.Show(_viewModel.ErrorMessage, "Quarantine Error", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
         }
     }
 
@@ -53,8 +53,8 @@ public partial class MainWindow : Window
         }
 
         var confirm = System.Windows.MessageBox.Show(
-            "Karantinadaki dosya özgün konumuna geri taşınacak. Devam edilsin mi?",
-            "Geri Alma Onayı",
+            "This quarantined file will be restored to its original location. Continue?",
+            "Restore Confirmation",
             System.Windows.MessageBoxButton.YesNo,
             System.Windows.MessageBoxImage.Question);
         if (confirm != System.Windows.MessageBoxResult.Yes)
@@ -65,7 +65,7 @@ public partial class MainWindow : Window
         var ok = await _viewModel.RestoreQuarantineAsync(id);
         if (!ok && !string.IsNullOrWhiteSpace(_viewModel.ErrorMessage))
         {
-            System.Windows.MessageBox.Show(_viewModel.ErrorMessage, "Geri Alma Hatası", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
+            System.Windows.MessageBox.Show(_viewModel.ErrorMessage, "Restore Error", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
         }
     }
 

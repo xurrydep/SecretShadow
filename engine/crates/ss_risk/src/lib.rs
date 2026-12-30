@@ -119,8 +119,8 @@ pub fn assess_analysis(record: &FileAnalysisRecord) -> RiskAssessment {
             &mut score,
             factor(
                 "risk.extension_mismatch",
-                "Dosya uzantısı gerçek biçimle uyuşmuyor",
-                "Uzantı, sihirli baytlarla belirlenen gerçek dosya biçimini yansıtmıyor. Bu durum kasıtlı gizleme olabileceği gibi bozuk/yanlış adlandırılmış dosya da olabilir.",
+                "File extension does not match real type",
+                "The extension does not match the real file type detected from magic bytes. This may indicate intentional disguise, or a corrupted/misnamed file.",
                 12,
                 Some(format!("{real_type} / .{ext}")),
             ),
@@ -135,8 +135,8 @@ pub fn assess_analysis(record: &FileAnalysisRecord) -> RiskAssessment {
                 &mut score,
                 factor(
                     "risk.invalid_signature",
-                    "İmza geçersiz veya güven zinciri doğrulanamadı",
-                    "Çevrimdışı Authenticode kontrolü imzanın bozuk olduğunu veya sertifika zincirinin yerel depoda güvenilmediğini bildirdi. İptal durumu kontrol edilmedi.",
+                    "Invalid or untrusted signature",
+                    "Offline Authenticode verification reported a broken signature or an untrusted certificate chain. Revocation was not checked.",
                     30,
                     record.signer.clone(),
                 ),
@@ -148,8 +148,8 @@ pub fn assess_analysis(record: &FileAnalysisRecord) -> RiskAssessment {
                 &mut score,
                 factor(
                     "risk.unsigned_executable",
-                    "Çalıştırılabilir dosyada gömülü imza yok",
-                    "PE/MSI dosyasında gömülü Authenticode imzası bulunamadı veya doğrulanamadı. Katalog imzası ayrıca değerlendirilmez; imzasızlık tek başına kötü niyet kanıtı değildir.",
+                    "Executable file is not signed",
+                    "No embedded Authenticode signature was found or verified for this PE/MSI file. Catalog signatures are not evaluated; lack of signature alone is not proof of malice.",
                     18,
                     None,
                 ),
@@ -169,8 +169,8 @@ pub fn assess_analysis(record: &FileAnalysisRecord) -> RiskAssessment {
                 &mut score,
                 factor(
                     "risk.high_entropy",
-                    "Yüksek bilgi entropisi",
-                    "Dosya bayt dağılımı sıkıştırılmış, şifrelenmiş veya kodlanmış içeriğe işaret eden bir entropi düzeyine sahip. Meşru yükleyiciler ve sıkıştırılmış belgeler de yüksek entropi üretebilir.",
+                    "High information entropy",
+                    "The byte distribution indicates compressed, encrypted, or encoded content. Legitimate installers and compressed documents can also produce high entropy.",
                     10,
                     Some(format!("{entropy:.2} bit/bayt")),
                 ),
@@ -200,8 +200,8 @@ pub fn assess_analysis(record: &FileAnalysisRecord) -> RiskAssessment {
             &mut score,
             factor(
                 "risk.user_writable_executable",
-                "Kullanıcı yazılabilir konumda çalıştırılabilir",
-                "Çalıştırılabilir veya script dosya, İndirilenler/Masaüstü/Geçici/AppData gibi kullanıcı tarafından yazılabilen bir klasörde bulunuyor. Bu bağlam, kaynağın doğrulanmasını önemli kılar.",
+                "Executable in a user-writable location",
+                "An executable or script is located in a user-writable folder (Downloads/Desktop/Temp/AppData/Public). This context makes source verification important.",
                 14,
                 None,
             ),
@@ -232,8 +232,8 @@ pub fn assess_analysis(record: &FileAnalysisRecord) -> RiskAssessment {
             &mut score,
             factor(
                 "risk.double_extension",
-                "Çift uzantılı dosya adı",
-                "Dosya adı zararsız bir belge uzantısını takip eden çalıştırılabilir/script uzantısı taşıyor. Kullanıcıyı dosya türü konusunda yanıltmak için sık kullanılan bir yöntemdir.",
+                "Double-extension file name",
+                "The file name uses a benign document extension followed by an executable/script extension. This is a common user-deception technique.",
                 15,
                 Some(record.file_name.clone()),
             ),
@@ -247,8 +247,8 @@ pub fn assess_analysis(record: &FileAnalysisRecord) -> RiskAssessment {
             &mut score,
             factor(
                 "risk.archive_traversal",
-                "Arşivde dizin dışına yazma yolu",
-                "Arşiv girdilerinden en az biri '..' bileşeni içeriyor. Bu dosya açıldığında hedef klasör dışına yazma girişimi (Zip Slip) riski oluşturur.",
+                "Archive path traversal entry",
+                "At least one archive entry contains a '..' path component. Extracting it may write outside the target directory (Zip Slip risk).",
                 20,
                 None,
             ),
@@ -259,8 +259,8 @@ pub fn assess_analysis(record: &FileAnalysisRecord) -> RiskAssessment {
     if record.status == "too_large" {
         factors.push(factor(
             "risk.too_large_skipped",
-            "Büyük dosya ayrıntılı incelenemedi",
-            "Dosya boyut sınırını aştığı için karma ve biçim analizi atlandı; bu değerlendirme eksik olabilir. Dosya otomatik olarak açılmamalıdır.",
+            "Large file was not deeply analyzed",
+                "The file exceeded the size limit, so hash/format analysis was skipped. This assessment may be incomplete. Do not open the file automatically.",
             0,
             None,
         ));
@@ -310,11 +310,11 @@ fn finish(score: u16, mut factors: Vec<RiskFactor>, truncated_analysis: bool) ->
     }
     let level = level_for_score(score);
     let level_text = match level {
-        Severity::Info => "bilgi",
+        Severity::Info => "info",
         Severity::Low => "düşük",
-        Severity::Medium => "orta",
+        Severity::Medium => "medium",
         Severity::High => "yüksek",
-        Severity::Critical => "kritik",
+        Severity::Critical => "critical",
     };
     let mut rationale = if score == 0 {
         "Risk puanı 0/100 (bilgi): Önemli bir gösterge bulunmadı.".to_string()
@@ -331,11 +331,11 @@ fn finish(score: u16, mut factors: Vec<RiskFactor>, truncated_analysis: bool) ->
     };
     if truncated_analysis {
         rationale.push_str(
-            " Dosya boyut sınırı nedeniyle ayrıntılı incelenemedi; sonuç eksik olabilir.",
+            " File exceeded the size limit and was not fully analyzed; result may be incomplete.",
         );
     }
     if omitted > 0 {
-        rationale.push_str(&format!(" {omitted} ek etken listelenmedi."));
+        rationale.push_str(&format!(" {omitted} additional factor(s) not listed."));
     }
     RiskAssessment {
         score,
@@ -475,7 +475,7 @@ mod tests {
                 .iter()
                 .any(|f| f.rule_id == "risk.too_large_skipped" && f.points == 0)
         );
-        assert!(a.rationale.contains("eksik"));
+        assert!(a.rationale.contains("incomplete"));
     }
 
     #[test]

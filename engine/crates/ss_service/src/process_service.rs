@@ -134,7 +134,7 @@ fn persist_event(
                 Severity::Info
             };
             let name = file_name_of(p.image_path.as_deref());
-            let summary = format!("Süreç başladı: {name} (PID {})", p.pid);
+            let summary = format!("Process started: {name} (PID {})", p.pid);
             let record = NewEvent::now(
                 categories::PROCESS,
                 severity,
@@ -167,7 +167,7 @@ fn persist_event(
                 })?;
             }
             let name = file_name_of(p.image_path.as_deref());
-            let summary = format!("Süreç sonlandı: {name} (PID {})", p.pid);
+            let summary = format!("Process exited: {name} (PID {})", p.pid);
             let record = NewEvent::now(
                 categories::PROCESS,
                 Severity::Info,

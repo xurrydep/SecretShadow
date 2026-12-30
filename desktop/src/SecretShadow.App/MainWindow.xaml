@@ -102,74 +102,74 @@
         <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,0,0,18">
             <UniformGrid Columns="4">
                 <StackPanel Margin="0,0,16,16">
-                    <TextBlock Text="Motor sürümü" Style="{StaticResource Label}" />
+                    <TextBlock Text="Engine version" Style="{StaticResource Label}" />
                     <TextBlock Text="{Binding EngineVersion}" Style="{StaticResource Value}" />
                 </StackPanel>
                 <StackPanel Margin="0,0,16,16">
-                    <TextBlock Text="Çalışma modu" Style="{StaticResource Label}" />
+                    <TextBlock Text="Run mode" Style="{StaticResource Label}" />
                     <TextBlock Text="{Binding EngineMode}" Style="{StaticResource Value}" />
                 </StackPanel>
                 <StackPanel Margin="0,0,16,16">
-                    <TextBlock Text="Çalışma süresi" Style="{StaticResource Label}" />
+                    <TextBlock Text="Uptime" Style="{StaticResource Label}" />
                     <TextBlock Text="{Binding UptimeText}" Style="{StaticResource Value}" />
                 </StackPanel>
                 <StackPanel Margin="0,0,0,16">
-                    <TextBlock Text="Windows servisi (SCM)" Style="{StaticResource Label}" />
+                    <TextBlock Text="Windows service (SCM)" Style="{StaticResource Label}" />
                     <TextBlock Text="{Binding ServiceState}" Style="{StaticResource Value}" />
                 </StackPanel>
                 <StackPanel Margin="0,0,16,16">
-                    <TextBlock Text="Şema sürümü" Style="{StaticResource Label}" />
+                    <TextBlock Text="Schema version" Style="{StaticResource Label}" />
                     <TextBlock Text="{Binding SchemaVersion}" Style="{StaticResource Value}" />
                 </StackPanel>
                 <StackPanel Margin="0,0,16,16">
-                    <TextBlock Text="Kayıtlı olay" Style="{StaticResource Label}" />
+                    <TextBlock Text="Stored events" Style="{StaticResource Label}" />
                     <TextBlock Text="{Binding EventCount}" Style="{StaticResource Value}" />
                 </StackPanel>
                 <StackPanel Margin="0,0,16,16">
-                    <TextBlock Text="Veritabanı boyutu" Style="{StaticResource Label}" />
+                    <TextBlock Text="Database size" Style="{StaticResource Label}" />
                     <TextBlock Text="{Binding DatabaseSize}" Style="{StaticResource Value}" />
                 </StackPanel>
                 <StackPanel Margin="0,0,0,16">
-                    <TextBlock Text="IPC borusu" Style="{StaticResource Label}" />
+                    <TextBlock Text="IPC pipe" Style="{StaticResource Label}" />
                     <TextBlock Text="{Binding PipeName}" Style="{StaticResource Value}"
                                ToolTip="{Binding PipeName}" />
                 </StackPanel>
                 <StackPanel Margin="0,0,16,16">
-                    <TextBlock Text="Ortalama risk" Style="{StaticResource Label}" />
+                    <TextBlock Text="Average risk" Style="{StaticResource Label}" />
                     <TextBlock Text="{Binding RiskAverage}" Style="{StaticResource Value}" />
                 </StackPanel>
                 <StackPanel Margin="0,0,16,16">
-                    <TextBlock Text="En yüksek risk" Style="{StaticResource Label}" />
+                    <TextBlock Text="Max risk" Style="{StaticResource Label}" />
                     <TextBlock Text="{Binding RiskMax}" Style="{StaticResource Value}" />
                 </StackPanel>
                 <StackPanel Margin="0,0,16,16">
-                    <TextBlock Text="Risk değerlendirmesi" Style="{StaticResource Label}" />
+                    <TextBlock Text="Risk assessments" Style="{StaticResource Label}" />
                     <TextBlock Text="{Binding AssessmentCount}" Style="{StaticResource Value}" />
                 </StackPanel>
                 <StackPanel Margin="0,0,0,16">
-                    <TextBlock Text="Korelasyon vakası" Style="{StaticResource Label}" />
+                    <TextBlock Text="Correlation cases" Style="{StaticResource Label}" />
                     <TextBlock Text="{Binding CaseCount}" Style="{StaticResource Value}" />
                 </StackPanel>
                 <StackPanel Margin="0,0,16,0">
-                    <TextBlock Text="Aktif süreç" Style="{StaticResource Label}" />
+                    <TextBlock Text="Active processes" Style="{StaticResource Label}" />
                     <TextBlock Text="{Binding ActiveProcesses}" Style="{StaticResource Value}" />
                 </StackPanel>
                 <StackPanel Margin="0,0,16,0">
-                    <TextBlock Text="Oturum" Style="{StaticResource Label}" />
+                    <TextBlock Text="Sessions" Style="{StaticResource Label}" />
                     <TextBlock Text="{Binding SessionCount}" Style="{StaticResource Value}" />
                 </StackPanel>
                 <StackPanel Margin="0,0,16,0">
-                    <TextBlock Text="Yükseltilmiş süreç" Style="{StaticResource Label}" />
+                    <TextBlock Text="Elevated processes" Style="{StaticResource Label}" />
                     <TextBlock Text="{Binding ElevatedProcesses}" Style="{StaticResource Value}" />
                 </StackPanel>
                 <StackPanel>
-                    <TextBlock Text="Süreç olayı" Style="{StaticResource Label}" />
+                    <TextBlock Text="Process events" Style="{StaticResource Label}" />
                     <TextBlock Text="{Binding ProcessEventCount}" Style="{StaticResource Value}" />
                 </StackPanel>
             </UniformGrid>
         </Border>
 
-                        <!-- Explainable risk assessments card -->
+        <!-- Explainable risk assessments card -->
         <Border Grid.Row="2" Style="{StaticResource Card}" Padding="22,16,22,12" Margin="0,0,0,18">
             <Grid>
                 <Grid.RowDefinitions>
@@ -186,11 +186,11 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" Text="Açıklanabilir Risk Değerlendirmeleri" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" />
+                    <TextBlock Grid.Column="0" Text="Explainable Risk Assessments" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" />
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="Min skor:" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <TextBlock Text="Min score:" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,8,0" />
                         <TextBox Width="60" Text="{Binding MinScoreFilter, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0" />
-                        <Button Content="Filtrele" Padding="10,4" Click="RefreshButton_Click" />
+                        <Button Content="Filter" Padding="10,4" Click="RefreshButton_Click" />
                     </StackPanel>
                 </Grid>
 
@@ -213,12 +213,12 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="100" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="ZAMAN" Style="{StaticResource Label}" />
-                        <TextBlock Grid.Column="1" Text="DOSYA" Style="{StaticResource Label}" />
-                        <TextBlock Grid.Column="2" Text="PUAN" Style="{StaticResource Label}" />
-                        <TextBlock Grid.Column="3" Text="DÜZEY" Style="{StaticResource Label}" />
-                        <TextBlock Grid.Column="4" Text="GEREKÇE" Style="{StaticResource Label}" />
-                        <TextBlock Grid.Column="5" Text="İŞLEM" Style="{StaticResource Label}" />
+                        <TextBlock Grid.Column="0" Text="TIME" Style="{StaticResource Label}" />
+                        <TextBlock Grid.Column="1" Text="FILE" Style="{StaticResource Label}" />
+                        <TextBlock Grid.Column="2" Text="SCORE" Style="{StaticResource Label}" />
+                        <TextBlock Grid.Column="3" Text="LEVEL" Style="{StaticResource Label}" />
+                        <TextBlock Grid.Column="4" Text="RATIONALE" Style="{StaticResource Label}" />
+                        <TextBlock Grid.Column="5" Text="ACTION" Style="{StaticResource Label}" />
                     </Grid>
                     <ListBox Grid.Row="1" ItemsSource="{Binding RiskRows}" SelectedItem="{Binding SelectedRisk}"
                              Background="Transparent" BorderThickness="0" Foreground="{StaticResource TextBrush}"
@@ -240,7 +240,7 @@
                                         <TextBlock Grid.Column="2" Text="{Binding Score}" Foreground="{StaticResource TextBrush}" FontSize="13" />
                                         <TextBlock Grid.Column="3" Text="{Binding Level}" Foreground="{StaticResource MutedBrush}" FontSize="13" />
                                         <TextBlock Grid.Column="4" Text="{Binding Rationale}" Foreground="{StaticResource TextBrush}" FontSize="13" TextTrimming="CharacterEllipsis" ToolTip="{Binding Details}" />
-                                        <Button Grid.Column="5" Content="Karantina" Padding="8,4" FontSize="12" Tag="{Binding Path}" Click="QuarantineRisk_Click" />
+                                        <Button Grid.Column="5" Content="Quarantine" Padding="8,4" FontSize="12" Tag="{Binding Path}" Click="QuarantineRisk_Click" />
                                     </Grid>
                                 </Border>
                             </DataTemplate>
@@ -253,8 +253,8 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" Text="Seçili risk detayı" Style="{StaticResource Label}" />
-                    <TextBlock Grid.Column="1" Text="Korelasyon vakaları" Style="{StaticResource Label}" />
+                    <TextBlock Grid.Column="0" Text="Selected risk details" Style="{StaticResource Label}" />
+                    <TextBlock Grid.Column="1" Text="Correlation cases" Style="{StaticResource Label}" />
                 </Grid>
 
                 <Grid Grid.Row="4">
@@ -303,7 +303,7 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
-                            <TextBlock Grid.Row="0" Text="Seçili risk zaman çizelgesi" Style="{StaticResource Label}" Margin="0,0,0,4" />
+                            <TextBlock Grid.Row="0" Text="Selected risk timeline" Style="{StaticResource Label}" Margin="0,0,0,4" />
                             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Height="54">
                                 <ItemsControl ItemsSource="{Binding TimelineRows}">
                                     <ItemsControl.ItemTemplate>
@@ -320,7 +320,8 @@
                 </Grid>
             </Grid>
         </Border>
-<!-- Process lifecycle card -->
+
+        <!-- Process lifecycle card -->
         <Border Grid.Row="3" Style="{StaticResource Card}" Padding="22,14,22,12" Margin="0,0,0,18">
             <Grid>
                 <Grid.RowDefinitions>
@@ -328,7 +329,7 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="110" />
                 </Grid.RowDefinitions>
-                <TextBlock Grid.Row="0" Text="Süreç / Oturum Olayları"
+                <TextBlock Grid.Row="0" Text="Process / Session Events"
                            FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" />
                 <TextBlock Grid.Row="1" Text="{Binding ProcessSummaryText}" Style="{StaticResource Label}"
                            Margin="0,4,0,8" />
@@ -345,11 +346,11 @@
                             <ColumnDefinition Width="80" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="ZAMAN" Style="{StaticResource Label}" />
-                        <TextBlock Grid.Column="1" Text="TÜR" Style="{StaticResource Label}" />
+                        <TextBlock Grid.Column="0" Text="TIME" Style="{StaticResource Label}" />
+                        <TextBlock Grid.Column="1" Text="TYPE" Style="{StaticResource Label}" />
                         <TextBlock Grid.Column="2" Text="PID" Style="{StaticResource Label}" />
-                        <TextBlock Grid.Column="3" Text="OTURUM" Style="{StaticResource Label}" />
-                        <TextBlock Grid.Column="4" Text="SÜREÇ GÖRÜNTÜSÜ" Style="{StaticResource Label}" />
+                        <TextBlock Grid.Column="3" Text="SESSION" Style="{StaticResource Label}" />
+                        <TextBlock Grid.Column="4" Text="IMAGE PATH" Style="{StaticResource Label}" />
                     </Grid>
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
                                   HorizontalScrollBarVisibility="Disabled">
@@ -387,7 +388,6 @@
             </Grid>
         </Border>
 
-        <!-- Recent events card -->
         <!-- Quarantine card -->
         <Border Grid.Row="4" Style="{StaticResource Card}" Padding="22,16,22,12" Margin="0,0,0,18">
             <Grid>
@@ -397,7 +397,7 @@
                     <RowDefinition Height="120" />
                 </Grid.RowDefinitions>
                 <StackPanel Grid.Row="0" Orientation="Horizontal">
-                    <TextBlock Text="Karantina" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" />
+                    <TextBlock Text="Quarantine" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" />
                     <TextBlock Text="{Binding QuarantineCount}" Foreground="{StaticResource MutedBrush}" FontSize="14" Margin="10,3,0,0" />
                 </StackPanel>
                 <TextBlock Grid.Row="1" Text="{Binding QuarantineSummaryText}" Style="{StaticResource Label}" Margin="0,4,0,8" />
@@ -414,11 +414,11 @@
                             <ColumnDefinition Width="120" />
                             <ColumnDefinition Width="90" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="ZAMAN" Style="{StaticResource Label}" />
-                        <TextBlock Grid.Column="1" Text="DOSYA" Style="{StaticResource Label}" />
-                        <TextBlock Grid.Column="2" Text="NEDEN / YOL" Style="{StaticResource Label}" />
-                        <TextBlock Grid.Column="3" Text="DURUM" Style="{StaticResource Label}" />
-                        <TextBlock Grid.Column="4" Text="İŞLEM" Style="{StaticResource Label}" />
+                        <TextBlock Grid.Column="0" Text="TIME" Style="{StaticResource Label}" />
+                        <TextBlock Grid.Column="1" Text="FILE" Style="{StaticResource Label}" />
+                        <TextBlock Grid.Column="2" Text="REASON / PATH" Style="{StaticResource Label}" />
+                        <TextBlock Grid.Column="3" Text="STATUS" Style="{StaticResource Label}" />
+                        <TextBlock Grid.Column="4" Text="ACTION" Style="{StaticResource Label}" />
                     </Grid>
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <ItemsControl ItemsSource="{Binding QuarantineRows}">
@@ -437,7 +437,7 @@
                                             <TextBlock Grid.Column="1" Text="{Binding FileName}" Foreground="{StaticResource TextBrush}" FontSize="13" TextTrimming="CharacterEllipsis" ToolTip="{Binding OriginalPath}" />
                                             <TextBlock Grid.Column="2" Text="{Binding Reason}" Foreground="{StaticResource MutedBrush}" FontSize="13" TextTrimming="CharacterEllipsis" ToolTip="{Binding OriginalPath}" />
                                             <TextBlock Grid.Column="3" Text="{Binding Status}" Foreground="{StaticResource TextBrush}" FontSize="13" />
-                                            <Button Grid.Column="4" Content="Geri al" Padding="8,4" FontSize="12"
+                                            <Button Grid.Column="4" Content="Restore" Padding="8,4" FontSize="12"
                                                     IsEnabled="{Binding CanRestore}"
                                                     Tag="{Binding QuarantineId}" Click="RestoreQuarantine_Click" />
                                         </Grid>
@@ -449,6 +449,8 @@
                 </Grid>
             </Grid>
         </Border>
+
+        <!-- Recent events card -->
         <Border Grid.Row="5" Style="{StaticResource Card}" Padding="22,18,22,12">
             <Grid>
                 <Grid.RowDefinitions>
@@ -457,7 +459,7 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <TextBlock Grid.Row="0" Text="Son Olaylar" FontSize="18" FontWeight="SemiBold"
+                <TextBlock Grid.Row="0" Text="Recent Events" FontSize="18" FontWeight="SemiBold"
                            Foreground="{StaticResource TextBrush}" />
                 <TextBlock Grid.Row="1" Text="{Binding EventsSummary}" Style="{StaticResource Label}"
                            Margin="0,4,0,10" />
@@ -475,10 +477,10 @@
                             <ColumnDefinition Width="120" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="ZAMAN" Style="{StaticResource Label}" />
-                        <TextBlock Grid.Column="1" Text="ÖNEM" Style="{StaticResource Label}" />
-                        <TextBlock Grid.Column="2" Text="KAYNAK" Style="{StaticResource Label}" />
-                        <TextBlock Grid.Column="3" Text="ÖZET" Style="{StaticResource Label}" />
+                        <TextBlock Grid.Column="0" Text="TIME" Style="{StaticResource Label}" />
+                        <TextBlock Grid.Column="1" Text="SEVERITY" Style="{StaticResource Label}" />
+                        <TextBlock Grid.Column="2" Text="SOURCE" Style="{StaticResource Label}" />
+                        <TextBlock Grid.Column="3" Text="SUMMARY" Style="{StaticResource Label}" />
                     </Grid>
 
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
@@ -522,11 +524,8 @@
             </Grid.ColumnDefinitions>
             <TextBlock Grid.Column="0" Text="{Binding ErrorMessage}" Foreground="#F87171"
                        FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,16,0" />
-            <Button Grid.Column="1" Content="Yenile" Style="{StaticResource PrimaryButton}"
+            <Button Grid.Column="1" Content="Refresh" Style="{StaticResource PrimaryButton}"
                     IsEnabled="{Binding IsNotBusy}" Click="RefreshButton_Click" />
         </Grid>
     </Grid>
 </Window>
-
-
-

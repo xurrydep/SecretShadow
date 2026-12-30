@@ -174,7 +174,7 @@ impl AnalysisService {
             stored = self.db.get_file_analysis(analysis_id)?;
         }
 
-        let summary = format!("Dosya analiz edildi: {}", report.file_name);
+        let summary = format!("File analyzed: {}", report.file_name);
         let event = NewEvent::now(
             categories::FILE,
             report.max_severity(),
