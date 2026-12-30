@@ -520,6 +520,8 @@ Motor, komut yanitlarina ek olarak baglanti uzerinde satir bazli olay zarfi gond
 { "v": 1, "event": "quarantine.item_quarantined", "topic": "quarantine", "emittedAt": "2026-...", "payload": { "qId": 7 } }
 ```
 
+Yayimlanan olay ornekleri (Asama 8/9): `quarantine.item_quarantined`, `quarantine.item_restored`, `file.analyzed`, `process.created`, `process.exited`.
+
 ## 5. Sürümleme Kuralları
 
 - `v` alanı zorunludur ve sunucu yalnızca 1 kabul eder; farklı sürüm `unsupported_version`

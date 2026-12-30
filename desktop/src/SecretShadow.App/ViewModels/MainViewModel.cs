@@ -398,7 +398,10 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
                     var quarantine = await _client
                         .ListQuarantineAsync(new ListQuarantineRequest { Limit = 12 })
                         .ConfigureAwait(true);
-                    ApplyQuarantine(quarantine);
+                    QuarantinePolicy? policy = null;
+                    try { policy = await _client.GetQuarantinePolicyAsync().ConfigureAwait(true); }
+                    catch (EngineRemoteException) { /* eski motor */ }
+                    ApplyQuarantine(quarantine, policy);
                 }
                 catch (EngineRemoteException)
                 {
@@ -612,12 +615,15 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
         ProcessRows.Clear();
     }
 
-    private void ApplyQuarantine(QuarantinePage page)
+    private void ApplyQuarantine(QuarantinePage page, QuarantinePolicy? policy = null)
     {
+        var auto = policy?.AutoQuarantine == true ? "açık" : "kapalı";
+        var confirm = policy?.RequireConfirmation != false ? "kullanıcı onayı gerekli" : "onay ayarı kapalı";
+        var policyText = $"Politika: otomatik karantina {auto}, {confirm}.";
         QuarantineCount = page.Total.ToString("N0", CultureInfo.InvariantCulture);
         QuarantineSummaryText = page.Total == 0
-            ? "Karantinada dosya yok. Politika: otomatik karantina kapalı, kullanıcı onayı gerekli."
-            : $"{page.Total} karantina kaydı - son {page.Items.Count} kayıt. Politika: otomatik karantina kapalı, kullanıcı onayı gerekli.";
+            ? $"Karantinada dosya yok. {policyText}"
+            : $"{page.Total} karantina kaydı - son {page.Items.Count} kayıt. {policyText}";
 
         QuarantineRows.Clear();
         foreach (var item in page.Items)

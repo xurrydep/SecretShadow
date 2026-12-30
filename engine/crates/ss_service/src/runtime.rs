@@ -1,4 +1,4 @@
-//! Engine runtime: wires configuration, logging, database and IPC together.
+﻿//! Engine runtime: wires configuration, logging, database and IPC together.
 //!
 //! `run_engine` is the single entry point used by both the console mode and
 //! the Windows service host, which keeps the two modes behaviourally identical.
@@ -128,11 +128,14 @@ pub async fn run_engine(
 
     let stats = ConnectionStats::new();
     let (event_tx, _) = tokio::sync::broadcast::channel::<String>(256);
-    let analysis = Arc::new(crate::analysis_service::AnalysisService::new(
-        Arc::clone(&db),
-        ss_file_analyzer::AnalysisLimits::from_config(&config.analysis),
-        config.analysis.concurrency,
-    ));
+    let analysis = Arc::new(
+        crate::analysis_service::AnalysisService::new(
+            Arc::clone(&db),
+            ss_file_analyzer::AnalysisLimits::from_config(&config.analysis),
+            config.analysis.concurrency,
+        )
+        .with_event_tx(event_tx.clone()),
+    );
     let handler = Arc::new(
         EngineHandler::new(
             Arc::clone(&db),
@@ -207,6 +210,7 @@ pub async fn run_engine(
         Arc::clone(&db),
         Arc::clone(analysis.risk()),
         &config.process_monitoring,
+        Some(event_tx.clone()),
     ) {
         Ok(service) => Some(service),
         Err(e) => {

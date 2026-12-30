@@ -428,6 +428,14 @@ public sealed class EngineClient : IAsyncDisposable
         return ReadPayload<QuarantinePage>(response, IpcProtocol.Commands.ListQuarantine);
     }
 
+    public async Task<QuarantinePolicy> GetQuarantinePolicyAsync(CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync(
+            new EngineRequest { Command = IpcProtocol.Commands.GetQuarantinePolicy },
+            cancellationToken).ConfigureAwait(false);
+        return ReadPayload<QuarantinePolicy>(response, IpcProtocol.Commands.GetQuarantinePolicy);
+    }
+
     /// <summary>Closes the connection and fails any pending requests.</summary>
     public async ValueTask DisposeAsync()
     {

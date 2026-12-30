@@ -45,6 +45,7 @@ pub struct AnalysisService {
     risk: Arc<RiskService>,
     limits: AnalysisLimits,
     semaphore: Arc<Semaphore>,
+    event_tx: Option<tokio::sync::broadcast::Sender<String>>,
 }
 
 impl AnalysisService {
@@ -56,7 +57,13 @@ impl AnalysisService {
             risk,
             limits,
             semaphore: Arc::new(Semaphore::new(concurrency)),
+            event_tx: None,
         }
+    }
+
+    pub fn with_event_tx(mut self, tx: tokio::sync::broadcast::Sender<String>) -> Self {
+        self.event_tx = Some(tx);
+        self
     }
 
     pub fn limits(&self) -> &AnalysisLimits {
@@ -81,6 +88,7 @@ impl AnalysisService {
         };
         match self.persist(path, &report) {
             Ok(Some(stored)) => {
+                self.publish_analysis_event(&stored, &report);
                 if let Err(e) = self.risk.assess_and_store(&stored) {
                     tracing::error!(error = %e, "risk assessment could not be stored");
                 }
@@ -89,6 +97,29 @@ impl AnalysisService {
             Err(e) => tracing::error!(error = %e, "analysis result could not be persisted"),
         }
         Ok(report)
+    }
+
+    fn publish_analysis_event(&self, stored: &FileAnalysisRecord, report: &FileAnalysisReport) {
+        let Some(tx) = &self.event_tx else {
+            return;
+        };
+        let envelope = ss_ipc::protocol::EngineEventEnvelope {
+            v: ss_ipc::protocol::PROTOCOL_VERSION,
+            event: "file.analyzed".to_string(),
+            topic: Some("file".to_string()),
+            payload: serde_json::json!({
+                "analysisId": stored.analysis_id,
+                "fileId": stored.file_id,
+                "fileName": report.file_name,
+                "path": stored.canonical_path,
+                "realType": report.real_type,
+                "maxSeverity": format!("{:?}", report.max_severity()).to_lowercase(),
+            }),
+            emitted_at: now_rfc3339(),
+        };
+        if let Ok(line) = serde_json::to_string(&envelope) {
+            let _ = tx.send(line);
+        }
     }
 
     /// Persists a report for a path that already exists on disk; returns the

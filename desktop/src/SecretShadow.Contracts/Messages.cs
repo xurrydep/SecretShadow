@@ -488,3 +488,12 @@ public sealed class QuarantinePage
     public int Offset { get; init; }
     public List<QuarantineItem> Items { get; init; } = [];
 }
+
+/// <summary>Quarantine policy (get_quarantine_policy response).</summary>
+public sealed class QuarantinePolicy
+{
+    public bool AutoQuarantine { get; init; }
+    public bool RequireConfirmation { get; init; }
+    public string QuarantineDirName { get; init; } = "quarantine";
+    public string DefaultAction { get; init; } = "move_to_quarantine";
+}

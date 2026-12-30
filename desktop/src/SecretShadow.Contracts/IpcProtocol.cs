@@ -34,6 +34,7 @@ public static class IpcProtocol
         public const string QuarantineFile = "quarantine_file";
         public const string RestoreQuarantine = "restore_quarantine";
         public const string ListQuarantine = "list_quarantine";
+        public const string GetQuarantinePolicy = "get_quarantine_policy";
     }
 
     /// <summary>Stable error codes returned in <c>error.code</c>.</summary>

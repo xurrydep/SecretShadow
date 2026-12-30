@@ -12,6 +12,7 @@ use ss_core::model::{NewEvent, Severity, categories, now_rfc3339};
 use ss_db::Db;
 use ss_db::processes::{NewProcess, NewProcessEvent};
 use ss_process::{ProcessError, ProcessEvent, ProcessEventKind, ProcessMonitor, SnapshotOptions};
+use tokio::sync::broadcast;
 use tracing::error;
 
 use crate::risk_service::RiskService;
@@ -26,6 +27,7 @@ impl ProcessService {
         db: Arc<Db>,
         risk: Arc<RiskService>,
         config: &ProcessMonitoringConfig,
+        event_tx: Option<broadcast::Sender<String>>,
     ) -> Result<Self, ProcessError> {
         if !config.enabled {
             return Ok(Self { monitor: None });
@@ -44,7 +46,12 @@ impl ProcessService {
             while let Some(event) = bridge_rx.recv().await {
                 let db = Arc::clone(&db);
                 let risk = Arc::clone(&risk);
-                match tokio::task::spawn_blocking(move || persist_event(&db, &risk, &event)).await {
+                let event_tx = event_tx.clone();
+                match tokio::task::spawn_blocking(move || {
+                    persist_event(&db, &risk, &event, event_tx.as_ref())
+                })
+                .await
+                {
                     Ok(Ok(())) => {}
                     Ok(Err(e)) => error!(error = %e, "process event could not be persisted"),
                     Err(e) => error!(error = %e, "process event task failed"),
@@ -62,7 +69,36 @@ impl ProcessService {
     }
 }
 
-fn persist_event(db: &Db, risk: &RiskService, event: &ProcessEvent) -> ss_db::Result<()> {
+fn publish_process_event(
+    event_tx: Option<&broadcast::Sender<String>>,
+    event: &ProcessEvent,
+    details: &serde_json::Value,
+) {
+    let Some(tx) = event_tx else {
+        return;
+    };
+    let (name, topic) = match event.kind {
+        ProcessEventKind::Created => ("process.created", "process"),
+        ProcessEventKind::Exited => ("process.exited", "process"),
+    };
+    let envelope = ss_ipc::protocol::EngineEventEnvelope {
+        v: ss_ipc::protocol::PROTOCOL_VERSION,
+        event: name.to_string(),
+        topic: Some(topic.to_string()),
+        payload: details.clone(),
+        emitted_at: now_rfc3339(),
+    };
+    if let Ok(line) = serde_json::to_string(&envelope) {
+        let _ = tx.send(line);
+    }
+}
+
+fn persist_event(
+    db: &Db,
+    risk: &RiskService,
+    event: &ProcessEvent,
+    event_tx: Option<&broadcast::Sender<String>>,
+) -> ss_db::Result<()> {
     let now = now_rfc3339();
     let p = &event.process;
     let details = json!({
@@ -104,7 +140,7 @@ fn persist_event(db: &Db, risk: &RiskService, event: &ProcessEvent) -> ss_db::Re
                 severity,
                 "process-monitor",
                 summary,
-                details,
+                details.clone(),
             );
             let file_id = p
                 .image_path
@@ -137,11 +173,12 @@ fn persist_event(db: &Db, risk: &RiskService, event: &ProcessEvent) -> ss_db::Re
                 Severity::Info,
                 "process-monitor",
                 summary,
-                details,
+                details.clone(),
             );
             db.insert_event(&record)?;
         }
     }
+    publish_process_event(event_tx, event, &details);
     risk.refresh_correlation()?;
     Ok(())
 }
@@ -229,6 +266,7 @@ mod tests {
                 kind: ProcessEventKind::Created,
                 process: info.clone(),
             },
+            None,
         )
         .unwrap();
         let proc = db.get_process_by_pid(info.pid).unwrap().unwrap();
@@ -250,6 +288,7 @@ mod tests {
                 kind: ProcessEventKind::Exited,
                 process: info,
             },
+            None,
         )
         .unwrap();
         assert!(
