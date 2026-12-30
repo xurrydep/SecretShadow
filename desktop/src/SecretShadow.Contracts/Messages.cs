@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 
 namespace SecretShadow.Contracts;
 
@@ -119,4 +119,153 @@ public sealed class ListEventsRequest
 
     /// <summary>One of <c>info</c>, <c>low</c>, <c>medium</c>, <c>high</c>, <c>critical</c>.</summary>
     public string? MinSeverity { get; init; }
+}
+
+// ---------------------------------------------------------------------------
+// Stage 3 file analysis commands and DTOs
+// (mirror ss_file_analyzer::FileAnalysisReport, ss_core::Finding,
+//  ss_db::files records and ss_service::handler payloads)
+// ---------------------------------------------------------------------------
+
+/// <summary>Payload of the <c>analyze_path</c> command.</summary>
+public sealed class AnalyzePathRequest
+{
+    public required string Path { get; init; }
+}
+
+/// <summary>Payload of the <c>get_file_analysis</c> command.</summary>
+public sealed class GetFileAnalysisRequest
+{
+    public long? AnalysisId { get; init; }
+    public string? Path { get; init; }
+}
+
+/// <summary>Payload of the <c>list_file_analyses</c> command.</summary>
+public sealed class ListFileAnalysesRequest
+{
+    public int? Limit { get; init; }
+    public int? Offset { get; init; }
+
+    /// <summary>One of <c>info</c>, <c>low</c>, <c>medium</c>, <c>high</c>, <c>critical</c>.</summary>
+    public string? MinSeverity { get; init; }
+}
+
+/// <summary>Hash digests of an analyzed file (ss_hash::FileHashes).</summary>
+public sealed class FileHashes
+{
+    public string Sha256 { get; init; } = "";
+    public string? Sha512 { get; init; }
+    public string? Blake3 { get; init; }
+    public long SizeBytes { get; init; }
+    public string HashStatus { get; init; } = "";
+}
+
+/// <summary>Authenticode signature result (ss_signature::SignatureInfo).</summary>
+public sealed class SignatureInfo
+{
+    /// <c>valid</c>, <c>not_signed</c>, <c>invalid</c>, <c>untrusted</c>, <c>unverified</c>.
+    public string Status { get; init; } = "";
+    public string? Signer { get; init; }
+    /// Raw HRESULT as <c>0x........</c> for diagnostics (never shown as a verdict).
+    public string? TrustStatus { get; init; }
+    public bool OfflineChain { get; init; }
+}
+
+/// <summary>An explainable finding (ss_core::Finding). Never a verdict.</summary>
+public sealed class Finding
+{
+    public string RuleId { get; init; } = "";
+    public string Title { get; init; } = "";
+    public string Explanation { get; init; } = "";
+    public string Severity { get; init; } = "";
+    public string Analyzer { get; init; } = "";
+    public string? Evidence { get; init; }
+}
+
+/// <summary>Full analysis result for one path (ss_file_analyzer::FileAnalysisReport).</summary>
+public sealed class FileAnalysisReport
+{
+    public string FileName { get; init; } = "";
+    public long SizeBytes { get; init; }
+    public string? Extension { get; init; }
+    public string RealType { get; init; } = "";
+    public string MimeType { get; init; } = "";
+    /// 0 = unknown, 1 = identity only, 2 = static heuristics.
+    public byte SupportLevel { get; init; }
+    /// <c>analyzed</c> or <c>too_large</c>.
+    public string Status { get; init; } = "";
+    public FileHashes? Hashes { get; init; }
+    public double? Entropy { get; init; }
+    public SignatureInfo? Signature { get; init; }
+    public List<Finding> Findings { get; init; } = [];
+    public JsonElement Details { get; init; }
+    public long DurationMs { get; init; }
+}
+
+/// <summary>Hash of a stored file (ss_db::files::FileHashRecord).</summary>
+public sealed class FileHashRecord
+{
+    public string Sha256 { get; init; } = "";
+    public string? Sha512 { get; init; }
+    public string? Blake3 { get; init; }
+    public string HashStatus { get; init; } = "";
+    public string ComputedAt { get; init; } = "";
+}
+
+/// <summary>Offline-only signature info of a stored analysis.</summary>
+public sealed class StoredSignature
+{
+    public string Status { get; init; } = "";
+    public string Signer { get; init; } = "";
+    public bool OfflineChain { get; init; }
+}
+
+/// <summary>A stored file analysis with its file context.</summary>
+public sealed class FileAnalysisRecord
+{
+    public long AnalysisId { get; init; }
+    public long FileId { get; init; }
+    public string CanonicalPath { get; init; } = "";
+    public string FileName { get; init; } = "";
+    public long? SizeBytes { get; init; }
+    public string AnalyzedAt { get; init; } = "";
+    public string? RealType { get; init; }
+    public string? Extension { get; init; }
+    public string? MimeType { get; init; }
+    public byte? SupportLevel { get; init; }
+    public string Status { get; init; } = "";
+    public string MaxSeverity { get; init; } = "";
+    public string? SignatureStatus { get; init; }
+    public string? Signer { get; init; }
+    public double? Entropy { get; init; }
+    public long? DurationMs { get; init; }
+    public List<Finding> Findings { get; init; } = [];
+    public JsonElement Details { get; init; }
+    public FileHashRecord? Hashes { get; init; }
+}
+
+/// <summary>A stored analysis summary (list_file_analyses items).</summary>
+public sealed class FileAnalysisSummary
+{
+    public long AnalysisId { get; init; }
+    public long FileId { get; init; }
+    public string CanonicalPath { get; init; } = "";
+    public string FileName { get; init; } = "";
+    public long? SizeBytes { get; init; }
+    public string? RealType { get; init; }
+    public string? Extension { get; init; }
+    public byte? SupportLevel { get; init; }
+    public string Status { get; init; } = "";
+    public string MaxSeverity { get; init; } = "";
+    public long FindingCount { get; init; }
+    public string AnalyzedAt { get; init; } = "";
+}
+
+/// <summary>Paginated file analysis list (list_file_analyses response).</summary>
+public sealed class FileAnalysisPage
+{
+    public long Total { get; init; }
+    public int Limit { get; init; }
+    public int Offset { get; init; }
+    public List<FileAnalysisSummary> Items { get; init; } = [];
 }

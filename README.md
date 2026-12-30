@@ -6,11 +6,13 @@ Windows 10/11 için gerçek zamanlı güvenlik ve tehdit analizi platformu. Moto
 yazılmış bir Windows servisi, masaüstü arayüzü C#/.NET (WPF) ile yazılmış bir istemcidir;
 ikisi arasındaki iletişim yerel Named Pipe üzerinden JSON Lines protokolü ile yapılır.
 
-> **Durum: Aşama 2 — Temel Altyapı tamamlandı.**
-> Bu depoda yalnızca altyapı vardır: motor iskeleti, IPC, SQLite, günlükleme,
-> yapılandırma, Windows servisi barındırma, .NET istemci kütüphanesi ve WPF kabuğu.
-> Dosya/process izleme, analiz kuralları, korelasyon, risk motoru ve tam arayüz
-> sonraki aşamalarda eklenecektir. Ayrıntılar: [Aşama 2 mimari notu](docs/architecture/stage2-infrastructure.md).
+> **Durum: Aşama 3 — Dosya Analiz Motoru tamamlandı.**
+> Motor iskeleti, IPC, SQLite, günlükleme, yapılandırma, Windows servisi barındırma,
+> .NET istemci kütüphanesi ve WPF kabuğunun üzerine statik dosya analizi ve olay
+> güdümlü dosya izleme eklendi: sihirli bayt tanıma, PE/senaryo/belge/arşiv inceleme,
+> çevrimdışı Authenticode imza kontrolü, karma/entropi, SQLite dosya deposu ve üç yeni
+> IPC komutu. Korelasyon, risk motoru, karantina ve tam arayüz sonraki aşamalarda
+> eklenecektir. Ayrıntılar: [Aşama 3 mimari notu](docs/architecture/stage3-file-analysis.md).
 
 ## Gereksinimler
 
@@ -37,9 +39,18 @@ SecretShadow/
 ├── engine/                       Rust çalışma alanı (workspace)
 │   ├── Cargo.toml
 │   └── crates/
-│       ├── ss_core/              yapılandırma, hata, model, günlükleme, sürüm sabitleri
-│       ├── ss_db/                SQLite erişimi, migration'lar, olay/denetim deposu
+│       ├── ss_core/              yapılandırma, hata, model, bulgu, günlükleme, sürüm
+│       ├── ss_db/                SQLite erişimi, migration'lar, olay ve dosya deposu
 │       ├── ss_ipc/               Named Pipe sunucusu, protokol tipleri, DACL/güvenlik
+│       ├── ss_magic/             sihirli bayt ile gerçek dosya türü tanıma
+│       ├── ss_hash/              SHA-256, SHA-512, BLAKE3 ve entropi
+│       ├── ss_pe/                PE başlık/section/import incelemesi
+│       ├── ss_signature/         çevrimdışı WinVerifyTrust Authenticode kontrolü
+│       ├── ss_scripts/           PowerShell, VBScript, batch, JS, LNK/URL analizi
+│       ├── ss_documents/         Office/OLE, PDF, RTF, MSI/MSIX belge analizi
+│       ├── ss_archive/           ZIP/TAR/GZIP envanteri (ayıştırma yapmadan)
+│       ├── ss_file_analyzer/     analiz hattı ve sınırlı kaynak denetimi
+│       ├── ss_file_monitor/      notify tabanlı, debounce'lu dosya izleyici
 │       └── ss_service/           secretshadow-engine ikilisi, komut işleyici, servis/console
 ├── desktop/                      .NET çözümü (SecretShadow.slnx)
 │   ├── src/
@@ -54,6 +65,7 @@ SecretShadow/
 │   └── uninstall-service.ps1     servisi durdurur/kaldırır (veri dizini korunur)
 ├── docs/
 │   ├── architecture/stage2-infrastructure.md
+│   ├── architecture/stage3-file-analysis.md
 │   └── api/ipc-protocol.md
 ├── .editorconfig
 ├── .gitignore
@@ -155,6 +167,24 @@ Bilinmeyen alanlar reddedilir; aralık dışı değerler motoru başlatmaz.
   "logging": {
     "level": "info",
     "retention_days": 14
+  },
+  "monitoring": {
+    "enabled": true,
+    "watch_default_dirs": true,
+    "extra_directories": [],
+    "debounce_ms": 500,
+    "queue_capacity": 256,
+    "ignore_extensions": ["tmp", "temp", "partial", "crdownload", "lock", "ldb", "log", "db", "db-wal", "db-shm", "db-journal"],
+    "ignore_prefixes": ["~$"],
+    "recursive": true
+  },
+  "analysis": {
+    "max_file_bytes": 134217728,
+    "max_archive_expanded_bytes": 536870912,
+    "max_archive_entries": 10000,
+    "max_archive_depth": 3,
+    "max_analysis_secs": 10,
+    "concurrency": 2
   }
 }
 ```
@@ -167,11 +197,24 @@ Bilinmeyen alanlar reddedilir; aralık dışı değerler motoru başlatmaz.
 | `database.file_name` | Yol ayırıcı içermeyen düz dosya adı |
 | `logging.level` | `tracing` `EnvFilter` sözdizimi; geçersizse `info`'ya düşer |
 | `logging.retention_days` | 1 – 365 |
+| `monitoring.enabled` | Dosya izleyiciyi açar/kapatır (varsayılan `true`) |
+| `monitoring.watch_default_dirs` | `%USERPROFILE%\Downloads`, `Desktop`, `Documents` ve geçici dizinleri izler |
+| `monitoring.extra_directories` | Ek izlenecek dizin listesi; var olmayanlar atlanır |
+| `monitoring.debounce_ms` | 50 – 10 000 ms (varsayılan 500) |
+| `monitoring.queue_capacity` | 16 – 10 000 (varsayılan 256); taşmada olay düşürülür ve sayılır |
+| `monitoring.ignore_extensions` / `ignore_prefixes` | Küçük harf uzantı/dosya adı öneki filtreleri |
+| `monitoring.recursive` | Alt dizinleri de izler (varsayılan `true`) |
+| `analysis.max_file_bytes` | 1024 – 1 GiB (varsayılan 128 MiB); üstü `too_large` olarak atlanır, karma hesaplanmaz |
+| `analysis.max_archive_expanded_bytes` | 1 MiB – 8 GiB (varsayılan 512 MiB) |
+| `analysis.max_archive_entries` | 1 – 100 000 (varsayılan 10 000) |
+| `analysis.max_archive_depth` | 0 – 10 (varsayılan 3) |
+| `analysis.max_analysis_secs` | 1 – 300 sn (varsayılan 10) |
+| `analysis.concurrency` | 1 – 8 (varsayılan 2) |
 
 Öncelik: komut satırı (`--data-dir`, `--config`, `--pipe`) → ortam değişkenleri
 (`SECRETSHADOW_DATA_DIR`, `SECRETSHADOW_LOG`) → `config.json` → varsayılanlar.
 
-## Güvenlik Varsayılanları (Aşama 2)
+## Güvenlik Varsayılanları (Aşama 3)
 
 - Boru yereldir: `PIPE_REJECT_REMOTE_CLIENTS` açıktır ve DACL `D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;IU)`
   şeklindedir; ağ oturumları `IU` grubunda değildir. Boş veya DACL'siz SDDL reddedilir.
@@ -183,14 +226,19 @@ Bilinmeyen alanlar reddedilir; aralık dışı değerler motoru başlatmaz.
 - Eşzamanlı bağlantı sayısı atomik olarak sınırlandırılır.
 - Veritabanı yalnızca yapılandırılmış veri dizinindedir; servis kurulumunda bu dizine
   yalnızca `SYSTEM` ve `Administrators` erişir.
-- Hiçbir veri dışarı yüklenmez, hiçbir dosya otomatik silinmez; Aşama 2'de dosya
-  analizi/karantina yoktur.
-- Ham dosya içeriği veya gizli değerler veritabanına yazılmaz (şema yorumları ve
-  `events` kayıtları yalnızca meta veri/özet tutar).
+- Hiçbir veri dışarı yüklenmez, hiçbir dosya otomatik silinmez veya karantinaya
+  alınmaz; bulgular yalnızca açıklayıcı bilgidir, karar kullanıcıdadır.
+- `WinVerifyTrust` tamamen çevrimdışıdır: iptal/CRL/OCSP ağ sorgusu yapılmaz, yalnızca
+  yerel sertifika deposu ve önbellek kullanılır (`WTD_CACHE_ONLY_URL_RETRIEVAL`).
+- Arşivler diske ayıştırılmaz; yalnızca merkezi dizin/meta veri okunur, iç içe
+  arşivler ve gzip yükleri bellek içinde sıkı sınırlarla incelenir.
+- Ham dosya içeriği veya gizli değerler veritabanına yazılmaz; `file_analysis` yalnızca
+  meta veri, karma, bulgu ve sınırlı kanıt özeti tutar.
 
 ## Dokümantasyon
 
 - [Aşama 2 — Temel Altyapı Mimarisi](docs/architecture/stage2-infrastructure.md)
+- [Aşama 3 — Dosya Analiz Motoru](docs/architecture/stage3-file-analysis.md)
 - [IPC Protokolü v1](docs/api/ipc-protocol.md)
 
 ## Aşama Durumu
@@ -198,5 +246,6 @@ Bilinmeyen alanlar reddedilir; aralık dışı değerler motoru başlatmaz.
 | Aşama | İçerik | Durum |
 | --- | --- | --- |
 | 1 | Fizibilite ve mimari | Tamamlandı |
-| 2 | Temel altyapı (bu depo) | Tamamlandı |
-| 3+ | İzleme, dosya zekâsı, korelasyon, risk, arayüz, sertleştirme | Başlanmadı |
+| 2 | Temel altyapı | Tamamlandı |
+| 3 | Dosya izleme ve statik dosya analiz motoru (bu depo) | Tamamlandı |
+| 4+ | Korelasyon, risk motoru, tam arayüz, sertleştirme | Başlanmadı |

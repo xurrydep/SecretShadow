@@ -20,7 +20,7 @@ Rust tarafı: `engine/crates/ss_ipc/src/protocol.rs` ve `ss_service/src/handler.
 - **Eşzamanlılık:** Bir bağlantıda istekler sıralı işlenir; yanıtlar istek sırasıyla gelir.
   İstemci yine de yanıtları `id` alanıyla eşler ve birden çok bağlantı açabilir.
 - **Kodlama:** JSON alan adları `camelCase`'tir. Bilinmeyen alanlar üst düzey zarf
-  nesnelerinde yok sayılır; komut gövdesi (payload) şemaları `list_events` için katıdır
+  nesnelerinde yok sayılır; komut gövdesi (payload) şemaları tüm komutlarda katıdır
   (`deny_unknown_fields`). İstemci JSON'u `IpcJson.Options` (camelCase, null alanları yazma)
   ile üretir.
 
@@ -74,11 +74,13 @@ kullanılmalıdır.
 | `invalid_request` | İstek ayrıştırılamadı veya gövde geçersiz | Bozuk JSON, geçersiz UTF-8, bilinmeyen gövde alanı, 64 karakterden uzun `category` |
 | `unsupported_version` | `v` desteklenmiyor | `v != 1` |
 | `message_too_large` | Satır boyut sınırını aştı | `max_message_bytes` aşımı; bağlantı kapanır |
-| `unknown_command` | Komut tanınmıyor | `command` değeri `ping`, `get_status`, `list_events` dışında |
-| `access_denied` | Komut yükseltilmiş istemci istiyor | Ayrılmış; Aşama 2'de dönen komut yok |
+| `unknown_command` | Komut tanınmıyor | `command` bilinmeyen bir değer |
+| `access_denied` | Komut yükseltilmiş istemci istiyor | Ayrılmış; şu anda dönen komut yok |
 | `server_busy` | Bağlantı sınırı aşıldı | Ayrılmış; sunucu aşımda bağlantıyı yanıtsız kapatır |
 | `server_shutting_down` | Motor kapanıyor | Ayrılmış |
 | `internal_error` | Sunucu iç hatası | Veritabanı hatası gibi beklenmeyen durumlar; ayrıntı günlükte |
+| `not_found` | İstenen kayıt veya dosya yok | `get_file_analysis` kaydı bulamadı; `analyze_path` yolu normal dosya değil |
+| `busy` | İşlem reddedildi / motor kapanıyor | Ayrılmış (Aşama 3'te henüz dönen komut yok) |
 
 ## 3. Komutlar
 
@@ -135,8 +137,8 @@ Yanıt gövdesi:
   "uptimeSecs": 108,
   "mode": "service",
   "database": {
-    "schemaVersion": 1,
-    "latestSchemaVersion": 1,
+    "schemaVersion": 2,
+    "latestSchemaVersion": 2,
     "eventCount": 2,
     "sizeBytes": 24576
   },
@@ -213,16 +215,118 @@ Yanıt gövdesi:
 | `offset` | sayı | Uygulanan (kırpılmış) offset |
 | `items[].id` | sayı | Olay kimliği |
 | `items[].occurredAt` | dize | RFC 3339 UTC |
-| `items[].category` | dize | Olay kategorisi (Aşama 2: `engine`) |
+| `items[].category` | dize | Olay kategorisi (`engine` veya `file`) |
 | `items[].severity` | dize | `info` … `critical` |
-| `items[].source` | dize | Üreten modül (Aşama 2: `ss_service`) |
+| `items[].source` | dize | Üreten modül (`ss_service` veya `file-analyzer`) |
 | `items[].summary` | dize | Kısa açıklama |
 | `items[].details` | nesne | Yapısal ayrıntı; şema kategoriye göre değişir, istemci opsiyonel okumalıdır |
 
+### 3.4 `analyze_path`
+
+Mutlak, yerel bir dosyayı talep üzerine analiz eder ve sonucu SQLite'a yazar.
+`\\.\`, `\\?\` ve UNC (`\\`) önekleri, göreli yollar ve dizinler reddedilir
+(`invalid_request` veya `not_found`). Eşzamanlılık `analysis.concurrency` ile sınırlıdır.
+
+İstek:
+
+```json
+{"v":1,"id":"a1","command":"analyze_path","payload":{"path":"C:\\Users\\exsel\\Downloads\\fatura.pdf"}}
+```
+
+Yanıt gövdesi (`FileAnalysisReport`):
+
+```json
+{
+  "fileName": "fatura.pdf",
+  "sizeBytes": 18234,
+  "extension": "pdf",
+  "realType": "pdf",
+  "mimeType": "application/pdf",
+  "supportLevel": 2,
+  "status": "analyzed",
+  "hashes": {
+    "sha256": "...",
+    "sha512": "...",
+    "blake3": "...",
+    "sizeBytes": 18234,
+    "hashStatus": "complete"
+  },
+  "entropy": 7.42,
+  "findings": [
+    {
+      "ruleId": "document.pdf_javascript",
+      "title": "PDF içinde JavaScript",
+      "explanation": "...",
+      "severity": "medium",
+      "analyzer": "document",
+      "evidence": "/JS ..."
+    }
+  ],
+  "details": {"route": "document", "summary": {...}},
+  "durationMs": 12
+}
+```
+
+| Alan | Tip | Açıklama |
+| --- | --- | --- |
+| `fileName` | dize | Dosya adı |
+| `sizeBytes` | sayı | Dosya boyutu |
+| `extension` | dize? | Küçük harf uzantı |
+| `realType` | dize | Sihirli bayt ile bulunan gerçek biçim (`pe`, `zip`, `pdf`, `text`, `unknown`, …) |
+| `mimeType` | dize | Tahmini MIME |
+| `supportLevel` | sayı | 0 = yalnızca kimlik, 1 = kimlik, 2 = statik sezgisel kurallar |
+| `status` | dize | `analyzed` veya `too_large` (`analysis.max_file_bytes` aşıldıysa karma hesaplanmaz) |
+| `hashes` | nesne? | SHA-256, SHA-512, BLAKE3 (yalnızca tam analizde) |
+| `entropy` | sayı? | Tüm dosyanın Shannon entropisi (bit/bayt) |
+| `signature` | nesne? | Yalnızca PE/MSI: `{status, signer?, trustStatus?, offlineChain}`; `status`: `valid`, `not_signed`, `invalid`, `untrusted`, `unverified` |
+| `findings` | dizi | Açıklayıcı bulgular; her biri `{ruleId, title, explanation, severity, analyzer, evidence?}` |
+| `details` | nesne | Yönlendirme ve biçime özgü özet (`details_json`) |
+| `durationMs` | sayı | Analiz süresi |
+
+Bulgular karar değildir; her bulgunun kararlı bir `ruleId`'si ve Türkçe `title` /
+`explanation` metni vardır. Hiçbir dosya otomatik silinmez veya dışarı yüklenmez.
+
+### 3.5 `get_file_analysis`
+
+Kaydedilmiş bir analizi `analysisId` veya kanonik `path` ile döndürür. Kayıt yoksa
+`not_found`, ikisi de verilmezse `invalid_request`.
+
+İstek:
+
+```json
+{"v":1,"id":"g1","command":"get_file_analysis","payload":{"path":"C:\\Users\\exsel\\Downloads\\fatura.pdf"}}
+```
+
+Yanıt gövdesi (`FileAnalysisRecord`): `analysisId`, `fileId`, `canonicalPath`, `fileName`,
+`sizeBytes?`, `analyzedAt`, `realType?`, `extension?`, `mimeType?`, `supportLevel?`, `status`,
+`maxSeverity`, `signatureStatus?`, `signer?`, `entropy?`, `durationMs?`, `findings`, `details`,
+`hashes?` (`{sha256, sha512?, blake3?, hashStatus, computedAt}`).
+
+### 3.6 `list_file_analyses`
+
+Kaydedilmiş analizleri en yeniden eskiye sayfalar. Bilinmeyen alanlar `invalid_request` üretir.
+
+İstek:
+
+```json
+{"v":1,"id":"l1","command":"list_file_analyses","payload":{"limit":25,"offset":0,"minSeverity":"medium"}}
+```
+
+| Alan | Tip | Varsayılan | Kural |
+| --- | --- | --- | --- |
+| `limit` | sayı | 50 | `0` → 50; üst sınır 200'e kırpılır |
+| `offset` | sayı | 0 | Üst sınır 1.000.000'e kırpılır |
+| `minSeverity` | dize | yok | `info`, `low`, `medium`, `high`, `critical`; bu ve üstünü getirir |
+
+Yanıt gövdesi: `{total, limit, offset, items}`; her öğe
+`{analysisId, fileId, canonicalPath, fileName, sizeBytes?, realType?, extension?, supportLevel?, status, maxSeverity, findingCount, analyzedAt}`.
+
 ## 4. Sunucudan İstemciye Olaylar (Ayrılmış)
 
-Protokol, sunucunun istemciye istek dışı olay itmesine izin verir. Aşama 2 motoru **hiçbir
-push mesajı göndermez**; .NET istemcisi bu zarfı tanır ve `EventReceived` olayına iletir.
+Protokol, sunucunun istemciye istek dışı olay itmesine izin verir. Aşama 3 motoru **hiçbir
+push mesajı göndermez** (dosya izleyici olayları veritabanına `file` kategorisiyle yazılır;
+istemci bunları `list_events` ile okur); .NET istemcisi bu zarfı tanır ve `EventReceived`
+olayına iletir.
 
 ```json
 {
@@ -273,6 +377,10 @@ akış eklendiğinde `event` adları ve `topic` değerleri bu belgede tanımlana
 | `ping` | `EngineClient.PingAsync()` → `EnginePingResult` |
 | `get_status` | `EngineClient.GetStatusAsync()` → `EngineStatus` |
 | `list_events` | `EngineClient.ListEventsAsync(ListEventsRequest)` → `EventPage` |
+| `analyze_path` | `EngineClient.AnalyzePathAsync(AnalyzePathRequest)` → `FileAnalysisReport` |
+| `get_file_analysis` | `EngineClient.GetFileAnalysisAsync(GetFileAnalysisRequest)` → `FileAnalysisRecord` |
+| `list_file_analyses` | `EngineClient.ListFileAnalysesAsync(ListFileAnalysesRequest)` → `FileAnalysisPage` |
+| Bulgu / karma / imza | `Finding`, `FileHashes`, `SignatureInfo`, `FileHashRecord`, `StoredSignature` |
 | Bağlantı kopması | `EngineConnectionException` |
 | Protokol ihlali | `EngineProtocolException` |
 | Zaman aşımı | `EngineRequestTimeoutException` |

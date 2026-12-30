@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use ss_core::model::{EventPage, Severity, now_rfc3339};
 use ss_core::version::{ENGINE_VERSION, PROTOCOL_VERSION};
+use ss_db::files::FileAnalysisFilter;
 use ss_db::{Db, EventFilter, MAX_EVENT_PAGE_LIMIT};
 use ss_ipc::{
     ClientContext, CommandHandler, ConnectionStats, Request, Response, commands, error_codes,
@@ -29,6 +30,7 @@ const MAX_CATEGORY_LEN: usize = 64;
 pub struct EngineHandler {
     db: Arc<Db>,
     stats: Arc<ConnectionStats>,
+    analysis: Arc<crate::analysis_service::AnalysisService>,
     started_at: DateTime<Utc>,
     pipe_name: String,
     mode: &'static str,
@@ -39,6 +41,7 @@ impl EngineHandler {
     pub fn new(
         db: Arc<Db>,
         stats: Arc<ConnectionStats>,
+        analysis: Arc<crate::analysis_service::AnalysisService>,
         pipe_name: String,
         mode: &'static str,
         engine_version: &'static str,
@@ -46,6 +49,7 @@ impl EngineHandler {
         Self {
             db,
             stats,
+            analysis,
             started_at: Utc::now(),
             pipe_name,
             mode,
@@ -181,6 +185,132 @@ impl EngineHandler {
             }
         }
     }
+
+    async fn analyze_path(
+        analysis: Arc<crate::analysis_service::AnalysisService>,
+        payload: Value,
+    ) -> Response {
+        let parsed: AnalyzePathPayload = match serde_json::from_value(payload) {
+            Ok(p) => p,
+            Err(e) => {
+                return Response::error(
+                    error_codes::INVALID_REQUEST,
+                    format!("invalid analyze_path payload: {e}"),
+                );
+            }
+        };
+        if !is_local_absolute_path(&parsed.path) {
+            return Response::error(
+                error_codes::INVALID_REQUEST,
+                "path must be an absolute local path",
+            );
+        }
+        let path = std::path::PathBuf::from(&parsed.path);
+        match analysis.analyze_path(&path).await {
+            Ok(report) => match serde_json::to_value(&report) {
+                Ok(v) => Response::ok(v),
+                Err(e) => {
+                    error!(error = %e, "analyze_path: serialization failed");
+                    Response::error(error_codes::INTERNAL_ERROR, "engine internal error")
+                }
+            },
+            Err(e) => match e {
+                ss_file_analyzer::AnalyzeError::NotAFile => {
+                    Response::error(error_codes::NOT_FOUND, "path is not a file")
+                }
+                other => Response::error(
+                    error_codes::INTERNAL_ERROR,
+                    format!("analysis failed: {other}"),
+                ),
+            },
+        }
+    }
+
+    async fn get_file_analysis(db: Arc<Db>, payload: Value) -> Response {
+        let parsed: GetFileAnalysisPayload = match serde_json::from_value(payload) {
+            Ok(p) => p,
+            Err(e) => {
+                return Response::error(
+                    error_codes::INVALID_REQUEST,
+                    format!("invalid get_file_analysis payload: {e}"),
+                );
+            }
+        };
+        let record = if let Some(analysis_id) = parsed.analysis_id {
+            match db.get_file_analysis(analysis_id) {
+                Ok(Some(record)) => Some(record),
+                Ok(None) => return Response::error(error_codes::NOT_FOUND, "analysis not found"),
+                Err(e) => {
+                    error!(error = %e, "get_file_analysis: database query failed");
+                    return Response::error(error_codes::INTERNAL_ERROR, "database query failed");
+                }
+            }
+        } else if let Some(path) = parsed.path {
+            match db.get_file_analysis_by_path(&path) {
+                Ok(Some(record)) => Some(record),
+                Ok(None) => return Response::error(error_codes::NOT_FOUND, "analysis not found"),
+                Err(e) => {
+                    error!(error = %e, "get_file_analysis: database query failed");
+                    return Response::error(error_codes::INTERNAL_ERROR, "database query failed");
+                }
+            }
+        } else {
+            return Response::error(
+                error_codes::INVALID_REQUEST,
+                "analysis_id or path is required",
+            );
+        };
+        match serde_json::to_value(record.unwrap()) {
+            Ok(v) => Response::ok(v),
+            Err(e) => {
+                error!(error = %e, "get_file_analysis: serialization failed");
+                Response::error(error_codes::INTERNAL_ERROR, "engine internal error")
+            }
+        }
+    }
+
+    async fn list_file_analyses(db: Arc<Db>, payload: Value) -> Response {
+        let parsed: ListFileAnalysesPayload = match serde_json::from_value(payload) {
+            Ok(p) => p,
+            Err(e) => {
+                return Response::error(
+                    error_codes::INVALID_REQUEST,
+                    format!("invalid list_file_analyses payload: {e}"),
+                );
+            }
+        };
+        let filter = FileAnalysisFilter {
+            limit: parsed.limit.unwrap_or(50),
+            offset: parsed.offset.unwrap_or(0),
+            min_severity: parsed.min_severity,
+        };
+        let page = match db.list_file_analyses(&filter) {
+            Ok(page) => page,
+            Err(e) => {
+                error!(error = %e, "list_file_analyses: database query failed");
+                return Response::error(error_codes::INTERNAL_ERROR, "database query failed");
+            }
+        };
+        match serde_json::to_value(&page) {
+            Ok(v) => Response::ok(v),
+            Err(e) => {
+                error!(error = %e, "list_file_analyses: serialization failed");
+                Response::error(error_codes::INTERNAL_ERROR, "engine internal error")
+            }
+        }
+    }
+}
+
+/// True when `path` is an absolute local path (drive letter or drive-relative
+/// without `\\.\`, `\\?\` or UNC prefixes).
+fn is_local_absolute_path(path: &str) -> bool {
+    if path.is_empty() {
+        return false;
+    }
+    if path.starts_with(r"\\.\") || path.starts_with(r"\\?\") || path.starts_with(r"\\") {
+        return false;
+    }
+    std::path::Path::new(path).is_absolute()
 }
 
 impl CommandHandler for EngineHandler {
@@ -202,6 +332,7 @@ impl CommandHandler for EngineHandler {
         let payload = request.payload;
         let db = Arc::clone(&self.db);
         let stats = Arc::clone(&self.stats);
+        let analysis = Arc::clone(&self.analysis);
         let started_at = self.started_at;
         let pipe_name = self.pipe_name.clone();
         let mode = self.mode;
@@ -220,6 +351,9 @@ impl CommandHandler for EngineHandler {
                         .await
                 }
                 commands::LIST_EVENTS => Self::list_events(db, payload).await,
+                commands::ANALYZE_PATH => Self::analyze_path(analysis, payload).await,
+                commands::GET_FILE_ANALYSIS => Self::get_file_analysis(db, payload).await,
+                commands::LIST_FILE_ANALYSES => Self::list_file_analyses(db, payload).await,
                 other => Response::error(
                     error_codes::UNKNOWN_COMMAND,
                     format!("unknown command: {other}"),
@@ -273,6 +407,27 @@ struct ListEventsPayload {
     limit: Option<u32>,
     offset: Option<u32>,
     category: Option<String>,
+    min_severity: Option<Severity>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct AnalyzePathPayload {
+    path: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct GetFileAnalysisPayload {
+    analysis_id: Option<i64>,
+    path: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ListFileAnalysesPayload {
+    limit: Option<u32>,
+    offset: Option<u32>,
     min_severity: Option<Severity>,
 }
 

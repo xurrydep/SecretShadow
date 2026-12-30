@@ -21,6 +21,9 @@ public static class IpcProtocol
         public const string Ping = "ping";
         public const string GetStatus = "get_status";
         public const string ListEvents = "list_events";
+        public const string AnalyzePath = "analyze_path";
+        public const string GetFileAnalysis = "get_file_analysis";
+        public const string ListFileAnalyses = "list_file_analyses";
     }
 
     /// <summary>Stable error codes returned in <c>error.code</c>.</summary>
@@ -34,5 +37,9 @@ public static class IpcProtocol
         public const string ServerBusy = "server_busy";
         public const string ServerShuttingDown = "server_shutting_down";
         public const string InternalError = "internal_error";
+        /// A requested file analysis is not stored.
+        public const string NotFound = "not_found";
+        /// The engine is shutting down or the operation was rejected.
+        public const string Busy = "busy";
     }
 }

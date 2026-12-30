@@ -1,0 +1,18 @@
+[package]
+name = "ss_file_monitor"
+description = "SecretShadow event-driven file system monitor (notify + debounce + bounded queue)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+ss_core.workspace = true
+notify.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

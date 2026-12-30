@@ -121,9 +121,15 @@ pub async fn run_engine(
     );
 
     let stats = ConnectionStats::new();
+    let analysis = Arc::new(crate::analysis_service::AnalysisService::new(
+        Arc::clone(&db),
+        ss_file_analyzer::AnalysisLimits::from_config(&config.analysis),
+        config.analysis.concurrency,
+    ));
     let handler = Arc::new(EngineHandler::new(
         Arc::clone(&db),
         Arc::clone(&stats),
+        Arc::clone(&analysis),
         pipe_name.clone(),
         mode,
         ENGINE_VERSION,
@@ -139,6 +145,50 @@ pub async fn run_engine(
         )
         .with_stats(Arc::clone(&stats)),
     );
+
+    // Stage 3: optional event-driven file monitor. Events are debounced by
+    // `ss_file_monitor`; created/modified paths are analysed (and
+    // persisted), removed paths are marked deleted.
+    if config.monitoring.enabled {
+        let monitor_options = ss_file_monitor::MonitorOptions::from_config(
+            &config.monitoring,
+            vec![paths.data_dir.clone()],
+        );
+        match ss_file_monitor::FileMonitor::start(monitor_options) {
+            Ok((_monitor, mut monitor_rx)) => {
+                let (tx, mut bridge_rx) = tokio::sync::mpsc::channel(256);
+                tokio::spawn(async move {
+                    while let Some(event) = monitor_rx.recv().await {
+                        if tx.send(event).await.is_err() {
+                            break;
+                        }
+                    }
+                });
+                let analysis_for_monitor = Arc::clone(&analysis);
+                let db_for_monitor = Arc::clone(&db);
+                tokio::spawn(async move {
+                    while let Some(event) = bridge_rx.recv().await {
+                        match event.kind {
+                            ss_file_monitor::FileEventKind::Removed => {
+                                let canonical =
+                                    crate::analysis_service::canonical_path(&event.path);
+                                if let Ok(Some(file)) = db_for_monitor.get_file_by_path(&canonical)
+                                {
+                                    let _ = db_for_monitor.mark_file_deleted(&file.canonical_path);
+                                }
+                            }
+                            _ => {
+                                let _ = analysis_for_monitor.analyze_path(&event.path).await;
+                            }
+                        }
+                    }
+                });
+            }
+            Err(e) => {
+                error!(error = %e, "file monitor could not start");
+            }
+        }
+    }
 
     let server_fut = server.run(shutdown_rx.clone());
     tokio::pin!(server_fut);

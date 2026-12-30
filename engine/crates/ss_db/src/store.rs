@@ -100,7 +100,7 @@ impl Db {
         })
     }
 
-    fn lock(&self) -> Result<std::sync::MutexGuard<'_, Connection>> {
+    pub(crate) fn lock(&self) -> Result<std::sync::MutexGuard<'_, Connection>> {
         self.conn.lock().map_err(|_| DbError::Poisoned)
     }
 
@@ -288,7 +288,7 @@ impl Db {
     }
 }
 
-fn parse_severity(text: &str) -> Result<Severity> {
+pub(crate) fn parse_severity(text: &str) -> Result<Severity> {
     match text {
         "info" => Ok(Severity::Info),
         "low" => Ok(Severity::Low),

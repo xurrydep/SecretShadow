@@ -264,6 +264,44 @@ public sealed class EngineClient : IAsyncDisposable
         return ReadPayload<EventPage>(response, IpcProtocol.Commands.ListEvents);
     }
 
+    /// <summary>Sends <c>analyze_path</c> and returns the analysis report.</summary>
+    public async Task<FileAnalysisReport> AnalyzePathAsync(
+        AnalyzePathRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var payload = JsonSerializer.SerializeToElement(request, IpcJson.Options);
+        var response = await SendAsync(
+            new EngineRequest { Command = IpcProtocol.Commands.AnalyzePath, Payload = payload },
+            cancellationToken).ConfigureAwait(false);
+        return ReadPayload<FileAnalysisReport>(response, IpcProtocol.Commands.AnalyzePath);
+    }
+
+    /// <summary>Sends <c>get_file_analysis</c> and returns the stored analysis.</summary>
+    public async Task<FileAnalysisRecord> GetFileAnalysisAsync(
+        GetFileAnalysisRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var payload = JsonSerializer.SerializeToElement(request, IpcJson.Options);
+        var response = await SendAsync(
+            new EngineRequest { Command = IpcProtocol.Commands.GetFileAnalysis, Payload = payload },
+            cancellationToken).ConfigureAwait(false);
+        return ReadPayload<FileAnalysisRecord>(response, IpcProtocol.Commands.GetFileAnalysis);
+    }
+
+    /// <summary>Sends <c>list_file_analyses</c> and returns one page of analyses.</summary>
+    public async Task<FileAnalysisPage> ListFileAnalysesAsync(
+        ListFileAnalysesRequest? request = null,
+        CancellationToken cancellationToken = default)
+    {
+        JsonElement? payload = request is null
+            ? null
+            : JsonSerializer.SerializeToElement(request, IpcJson.Options);
+        var response = await SendAsync(
+            new EngineRequest { Command = IpcProtocol.Commands.ListFileAnalyses, Payload = payload },
+            cancellationToken).ConfigureAwait(false);
+        return ReadPayload<FileAnalysisPage>(response, IpcProtocol.Commands.ListFileAnalyses);
+    }
+
     /// <summary>Closes the connection and fails any pending requests.</summary>
     public async ValueTask DisposeAsync()
     {

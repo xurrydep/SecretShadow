@@ -1,0 +1,15 @@
+[package]
+name = "ss_pe"
+description = "SecretShadow PE (executable) static analyser"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+ss_core.workspace = true
+serde.workspace = true
+goblin.workspace = true
+chrono.workspace = true
+thiserror.workspace = true

@@ -8,8 +8,13 @@
 //! engine is the only writer.
 
 pub mod error;
+pub mod files;
 pub mod migrations;
 pub mod store;
 
 pub use error::{DbError, Result};
+pub use files::{
+    FileAnalysisFilter, FileAnalysisPage, FileAnalysisRecord, FileAnalysisSummary, FileHashRecord,
+    FileRecord, FileUpsert, NewFileAnalysis, NewFileHash,
+};
 pub use store::{Db, DbHealth, EventFilter, MAX_EVENT_PAGE_LIMIT};

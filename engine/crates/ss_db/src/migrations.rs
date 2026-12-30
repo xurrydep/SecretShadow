@@ -17,11 +17,18 @@ pub struct Migration {
 }
 
 /// Ordered list of all migrations embedded in the binary.
-pub const MIGRATIONS: &[Migration] = &[Migration {
-    version: 1,
-    name: "baseline",
-    sql: include_str!("../migrations/0001_baseline.sql"),
-}];
+pub const MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: 1,
+        name: "baseline",
+        sql: include_str!("../migrations/0001_baseline.sql"),
+    },
+    Migration {
+        version: 2,
+        name: "stage3_file_analysis",
+        sql: include_str!("../migrations/0002_stage3_file_analysis.sql"),
+    },
+];
 
 /// Highest migration version known to this build.
 pub fn latest_version() -> i64 {

@@ -5,6 +5,15 @@ members = [
     "crates/ss_db",
     "crates/ss_ipc",
     "crates/ss_service",
+    "crates/ss_magic",
+    "crates/ss_hash",
+    "crates/ss_pe",
+    "crates/ss_scripts",
+    "crates/ss_documents",
+    "crates/ss_archive",
+    "crates/ss_signature",
+    "crates/ss_file_analyzer",
+    "crates/ss_file_monitor",
 ]
 
 [workspace.package]
@@ -18,6 +27,15 @@ rust-version = "1.85"
 ss_core = { path = "crates/ss_core" }
 ss_db = { path = "crates/ss_db" }
 ss_ipc = { path = "crates/ss_ipc" }
+ss_magic = { path = "crates/ss_magic" }
+ss_hash = { path = "crates/ss_hash" }
+ss_pe = { path = "crates/ss_pe" }
+ss_scripts = { path = "crates/ss_scripts" }
+ss_documents = { path = "crates/ss_documents" }
+ss_archive = { path = "crates/ss_archive" }
+ss_signature = { path = "crates/ss_signature" }
+ss_file_analyzer = { path = "crates/ss_file_analyzer" }
+ss_file_monitor = { path = "crates/ss_file_monitor" }
 
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
@@ -42,10 +60,27 @@ windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_Security_Authorization",
+    "Win32_Security_Cryptography",
+    "Win32_Security_WinTrust",
     "Win32_System_Pipes",
+    "Win32_System_Registry",
     "Win32_System_Threading",
 ] }
 tempfile = "3"
+
+# Stage 3: file analysis engine dependencies. Versions are chosen so that the
+# workspace MSRV (1.85) keeps working; `Cargo.lock` pins the exact versions.
+sha2 = "0.10"
+blake3 = "1.8"
+hex = "0.4"
+goblin = { version = "0.10", default-features = false, features = ["std", "pe32", "pe64", "endian_fd"] }
+zip = { version = "7.4", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+tar = "0.4"
+flate2 = "1.2"
+regex = "1"
+base64 = "0.22"
+cfb = "0.17"
+notify = "8.2.1"
 
 [profile.release]
 lto = "thin"

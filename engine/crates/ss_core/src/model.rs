@@ -53,6 +53,8 @@ impl Severity {
 pub mod categories {
     /// Engine lifecycle and internal operational events.
     pub const ENGINE: &str = "engine";
+    /// File monitoring and file analysis events.
+    pub const FILE: &str = "file";
 }
 
 /// A security event as stored and returned to clients.

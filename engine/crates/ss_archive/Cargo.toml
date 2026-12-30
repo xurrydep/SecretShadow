@@ -1,0 +1,17 @@
+[package]
+name = "ss_archive"
+description = "SecretShadow archive inventory analyser (ZIP/TAR/GZIP, bounded, no extraction)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+ss_core.workspace = true
+ss_magic.workspace = true
+serde.workspace = true
+zip.workspace = true
+tar.workspace = true
+flate2.workspace = true
+thiserror.workspace = true

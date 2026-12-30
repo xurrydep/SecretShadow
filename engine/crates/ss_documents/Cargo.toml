@@ -1,0 +1,21 @@
+[package]
+name = "ss_documents"
+description = "SecretShadow document, shortcut and PDF static analysers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+ss_core.workspace = true
+ss_magic.workspace = true
+serde.workspace = true
+zip.workspace = true
+cfb.workspace = true
+regex.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+tempfile.workspace = true

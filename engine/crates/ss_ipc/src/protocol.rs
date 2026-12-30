@@ -18,6 +18,12 @@ pub mod commands {
     pub const GET_STATUS: &str = "get_status";
     /// Paginated event history (newest first).
     pub const LIST_EVENTS: &str = "list_events";
+    /// Analyses a file on demand (path in payload).
+    pub const ANALYZE_PATH: &str = "analyze_path";
+    /// Loads one stored file analysis (by analysis id or file path).
+    pub const GET_FILE_ANALYSIS: &str = "get_file_analysis";
+    /// Lists stored file analyses with pagination.
+    pub const LIST_FILE_ANALYSES: &str = "list_file_analyses";
 }
 
 /// Stable error codes returned in `Response::error.code`.
@@ -30,6 +36,10 @@ pub mod error_codes {
     pub const SERVER_BUSY: &str = "server_busy";
     pub const SERVER_SHUTTING_DOWN: &str = "server_shutting_down";
     pub const INTERNAL_ERROR: &str = "internal_error";
+    /// A requested file analysis is not stored.
+    pub const NOT_FOUND: &str = "not_found";
+    /// The engine is shutting down or the operation was rejected.
+    pub const BUSY: &str = "busy";
 }
 
 /// A request sent by a client.

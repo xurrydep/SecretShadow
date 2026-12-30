@@ -1,0 +1,15 @@
+[package]
+name = "ss_signature"
+description = "SecretShadow Authenticode signature verification (WinVerifyTrust)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+windows-sys.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

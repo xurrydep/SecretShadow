@@ -1,4 +1,4 @@
-//! End-to-end tests: real engine runtime + SQLite + named pipe + a raw IPC client.
+﻿//! End-to-end tests: real engine runtime + SQLite + named pipe + a raw IPC client.
 //!
 //! These tests talk to the engine over the actual named pipe (no mocks), the
 //! same way the .NET desktop client does.
@@ -251,6 +251,97 @@ async fn second_engine_on_same_pipe_fails_without_killing_the_first() {
     tokio::time::timeout(Duration::from_secs(10), engine1)
         .await
         .expect("engine must stop")
+        .unwrap()
+        .unwrap();
+}
+
+#[tokio::test]
+async fn engine_serves_file_analysis_commands() {
+    let dir = tempfile::tempdir().unwrap();
+    let file_dir = tempfile::tempdir().unwrap();
+    let file_path = file_dir.path().join("hello.txt");
+    std::fs::write(&file_path, b"hello stage three").unwrap();
+    let abs_str = file_path.to_string_lossy().to_string();
+    let pipe = unique_pipe("analysis");
+    let (shutdown_tx, shutdown_rx) = watch::channel(false);
+    let handle = tokio::spawn(run_engine(engine_options(dir.path(), &pipe), shutdown_rx));
+
+    let (mut reader, mut write_client) = connect_split(&pipe).await;
+
+    // A relative path is rejected before any filesystem access.
+    let bad_path = request(
+        &mut reader,
+        &mut write_client,
+        json!({"v": PROTOCOL_VERSION, "id": "b1", "command": "analyze_path", "payload": {"path": "relative.txt"}}),
+    )
+    .await;
+    assert_eq!(bad_path["ok"], false);
+    assert_eq!(bad_path["error"]["code"], "invalid_request");
+
+    // A directory is not a file.
+    let dir_path = dir.path().to_string_lossy().to_string();
+    let not_file = request(
+        &mut reader,
+        &mut write_client,
+        json!({"v": PROTOCOL_VERSION, "id": "b2", "command": "analyze_path", "payload": {"path": dir_path}}),
+    )
+    .await;
+    assert_eq!(not_file["ok"], false);
+    assert_eq!(not_file["error"]["code"], "not_found");
+
+    // analyze_path on the file.
+    let analyze = request(
+        &mut reader,
+        &mut write_client,
+        json!({"v": PROTOCOL_VERSION, "id": "a1", "command": "analyze_path", "payload": {"path": abs_str}}),
+    )
+    .await;
+    assert_eq!(analyze["ok"], true);
+    let payload = &analyze["payload"];
+    assert_eq!(payload["fileName"], "hello.txt");
+    assert_eq!(payload["sizeBytes"], 17);
+    assert_eq!(payload["status"], "analyzed");
+    assert_eq!(payload["findings"].as_array().unwrap().len(), 0);
+
+    // get_file_analysis by path.
+    let by_path = request(
+        &mut reader,
+        &mut write_client,
+        json!({"v": PROTOCOL_VERSION, "id": "g1", "command": "get_file_analysis", "payload": {"path": abs_str}}),
+    )
+    .await;
+    assert_eq!(by_path["ok"], true);
+    assert_eq!(by_path["payload"]["canonicalPath"], abs_str);
+    assert_eq!(by_path["payload"]["status"], "analyzed");
+
+    // get_file_analysis for an unknown path -> not_found.
+    let missing = request(
+        &mut reader,
+        &mut write_client,
+        json!({"v": PROTOCOL_VERSION, "id": "g2", "command": "get_file_analysis", "payload": {"path": r"C:\definitely\not\here.txt"}}),
+    )
+    .await;
+    assert_eq!(missing["ok"], false);
+    assert_eq!(missing["error"]["code"], "not_found");
+
+    // list_file_analyses returns the persisted analysis.
+    let list = request(
+        &mut reader,
+        &mut write_client,
+        json!({"v": PROTOCOL_VERSION, "id": "l1", "command": "list_file_analyses", "payload": {}}),
+    )
+    .await;
+    assert_eq!(list["ok"], true);
+    assert_eq!(list["payload"]["total"], 1);
+    let item = &list["payload"]["items"][0];
+    assert_eq!(item["fileName"], "hello.txt");
+    assert_eq!(item["maxSeverity"], "info");
+
+    // Shutdown.
+    shutdown_tx.send(true).unwrap();
+    tokio::time::timeout(Duration::from_secs(10), handle)
+        .await
+        .expect("engine must stop promptly")
         .unwrap()
         .unwrap();
 }
