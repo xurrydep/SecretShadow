@@ -1,105 +1,78 @@
-# Aşama 5 — Süreç/oturum İzleme ve Süreç–Dosya Korelasyonu
+# Stage 5 - Process/Session Monitoring and Process-File Correlation
 
-Bu belge SecretShadow'un **Aşama 5** kapsamını, kurallarını, sınırlarını ve
-bilinçli sınırlamaları açıklar. Önceki aşamalar:
-[Aşama 4](stage4-correlation-risk.md), [IPC protokolü](../api/ipc-protocol.md).
+This document describes the scope, rules, limits, and known limitations of SecretShadow **Stage 5**.
+Previous stages: [Stage 4](stage4-correlation-risk.md), [IPC protocol](../api/ipc-protocol.md).
 
-## 1. İlkeler
+## 1. Principles
 
-- **User-mode yalnız izleme:** Kernel driver/sandbox yoktur; süreç taraması
-  `CreateToolhelp32Snapshot` (Toolhelp32) ve process token/session API'leriyle
-  yapılır. Yalnızca süreç kimliği, görsel yolu, integrity ipucu ve oturum
-  bilgisi toplanır; komut satırı, çalışma belgesi veya Bellek içeriği
-  asla okunmaz.
-- **Olay merkezi:** İki snapshot arası fark `diff_snapshots` ile
-  `Created`/`Exited` olaylarına çevrilir. Monitorin kuyruğu sınırlıdır
-  (`queue_capacity`, varsayılan 256); kuyruk taşarsa olay düşer ve
-  `dropped_events` sayacıyla raporlanır.
-- **Açıklanabilir korelasyon:** Süreç–dosya eşleşmeleri de kararlı
-  `ruleId`, Türkçe açıklama ve kanıt bilgisiyle eklenir; puan yok sayılır.
+- **User-mode observation only:** No kernel driver/sandbox. Process scanning uses `CreateToolhelp32Snapshot` (Toolhelp32) and process token/session APIs. Only process identity, image path, integrity hint, and session info are collected; command lines, working documents, and memory contents are never read.
+- **Event-centered:** Differences between two snapshots are converted to `Created`/`Exited` events via `diff_snapshots`. The monitor queue is bounded (`queue_capacity`, default 256); overflow drops events and reports `dropped_events`.
+- **Explainable correlation:** Process-file matches are added with stable `ruleId`, English explanation, and evidence; score is not guessed.
 
-## 2. Modüller
+## 2. Modules
 
-| Crate / modül | Görev |
+| Crate / module | Role |
 | --- | --- |
-| `ss_process` | Saf diff/filter (`diff_snapshots`, `filter_snapshot`) + Windows snapshot (`collect_snapshot`), `ProcessMonitor` (bounded kuyruk, `Drop` ile durdurma) |
-| `ss_db::processes` | Baseline `processes` ve `process_events` tabloları üzerinde depo: `upsert_process`, `mark_process_ended`, `record_process_event`, `get_process_by_pid`, `list_processes`, `list_process_events`, `process_summary` |
-| `ss_correlation` | `CorrelationProcess` girişi ve iki yeni kural: `corr.process_executed_analyzed_file`, `corr.process_user_writable_image` |
-| `ss_service::process_service` | `ProcessMonitor` olaylarını bridge edip SQLite'a yazar; her olayta korelasyonu yeniden yükler |
-| `.NET` | 3 yeni IPC komutu, DTO'lar, `EngineClient` metotları ve WPF süreç/oturum kartı |
+| `ss_process` | Pure diff/filter (`diff_snapshots`, `filter_snapshot`) + Windows snapshot (`collect_snapshot`), `ProcessMonitor` (bounded queue, stops on `Drop`) |
+| `ss_db::processes` | Store over baseline `processes` and `process_events` tables: `upsert_process`, `mark_process_ended`, `record_process_event`, `get_process_by_pid`, `list_processes`, `list_process_events`, `process_summary` |
+| `ss_correlation` | `CorrelationProcess` input and two new rules: `corr.process_executed_analyzed_file`, `corr.process_user_writable_image` |
+| `ss_service::process_service` | Bridges `ProcessMonitor` events into SQLite; refreshes correlation after each event |
+| `.NET` | 3 new IPC commands, DTOs, `EngineClient` methods, and WPF process/session card |
 
-### Süreç izleme ayarları (`process_monitoring`)
+### Process monitoring settings (`process_monitoring`)
 
-| Ayar | Varsayılan | Kural |
+| Setting | Default | Rule |
 | --- | --- | --- |
-| `enabled` | `true` | Kapalıysa monitör başlatılmaz |
-| `poll_interval_ms` | 5000 | 1000 – 60000 |
-| `include_system` | `false` | Sistem süreçleri (PID 0/4, System vb.) yalnızca dahil edilir |
-| `max_processes` | 2000 | 100 – 10000; her snapshot'te en fazla bu sayı tutulur |
+| `enabled` | `true` | Monitor is not started when disabled |
+| `poll_interval_ms` | 5000 | 1000 - 60000 |
+| `include_system` | `false` | System processes (PID 0/4, System etc.) included only when enabled |
+| `max_processes` | 2000 | 100 - 10000; max retained per snapshot |
 
-`SnapshotOptions::from_config` her zaman kendi PID'sini (`exclude_pids`)
-filtreler; filtre ayrıca sistem adları ve `max_processes` ile sınırlandırılır.
+`SnapshotOptions::from_config` always excludes its own PID (`exclude_pids`); filtering is also limited by system names and `max_processes`.
 
-### Süreç–dosya korelasyon kuralları
+### Process-file correlation rules
 
-Varsayılan zaman penceresi 300 sn (`CorrelationOptions.window_secs`).
+Default time window is 300 s (`CorrelationOptions.window_secs`).
 
-| `ruleId` | Tetikleyici | Vaka bonusu |
+| `ruleId` | Trigger | Case bonus |
 | --- | --- | --- |
-| `corr.process_executed_analyzed_file` | Süreç görsel yolu, normalize edilmiş analiz `canonicalPath` ile eşleşir **ve** süreç `start_time`, analiz `analyzed_at` ile pencere içinde yakın | +10 (Medium) |
-| `corr.process_user_writable_image` | Eşleşen süreç görsel yolu kullanıcı yazılabilir dizinlerde (İndirilenler/Masaüstü/Temp/AppData/Public) **ve** analiz risk puanı ≥ 25 | +15 (High) |
+| `corr.process_executed_analyzed_file` | Process image path matches a normalized analyzed `canonicalPath` **and** process `start_time` is within the window of analysis `analyzed_at` | +10 (Medium) |
+| `corr.process_user_writable_image` | Matching process image path is in a user-writable directory (Downloads/Desktop/Temp/AppData/Public) **and** analysis risk score >= 25 | +15 (High) |
 
-Bu kurallar yalnızca **eşleşme ve zaman yakınlığı** gösterir; dosyanın o
-süreç tarafından başlatıldığı kanıtlanmaz.
+These rules indicate **path match and temporal proximity only**; they do not prove the file was launched by that process.
 
-## 3. Veri Akışı ve Depolama
+## 3. Data Flow and Storage
 
 ```text
 ProcessService::start (config.process_monitoring)
     -> SnapshotOptions::from_config(config, std::process::id())
-    -> ProcessMonitor::start (ilk snapshot + diff, poll aralığı)
-    -> bounded kuyruk -> bridge (tokio mpsc) -> persist_event (spawn_blocking)
+    -> ProcessMonitor::start (initial snapshot + diff, poll interval)
+    -> bounded queue -> bridge (tokio mpsc) -> persist_event (spawn_blocking)
     -> Created: upsert_process + record_process_event("created")
-      + dosya analizi ile yol eşleşirse file_event'e bağlanır
-      + `process` kategorili bir olay yazar (dosya eşleşmediyse)
+      + if image path matches a file analysis, link to file_event
+      + write a `process` category event (when not file-matched)
     -> Exited: mark_process_ended + record_process_event("exited")
-      + `process` kategorili bir olay yazar
-    -> risk.refresh_correlation() (süreç korelasyon kuralları tekrar uygulanır)
+      + write a `process` category event
+    -> risk.refresh_correlation() (process correlation rules reapplied)
 ```
 
-`ProcessInfo` alanları: `pid`, `ppid`, `image_path`, `user_sid`,
-`integrity` (`high`/`medium` Integrity hint'i), `session_id`,
-`session_user` (`WTSQuerySessionInformationW`), `start_time`
-(RFC 3339 UTC), `elevated`.
+`ProcessInfo` fields: `pid`, `ppid`, `image_path`, `user_sid`, `integrity` (`high`/`medium` hint), `session_id`, `session_user` (`WTSQuerySessionInformationW`), `start_time` (RFC 3339 UTC), `elevated`.
 
-Migration **0004** (`0004_stage5_processes.sql`) mevcut `processes`
-tablosuna `session_id`, `session_user`, `seen_at` sütunlarını ekler
-(çakışan yeni tablo oluşturmaz) ve `idx_processes_session`,
-`idx_process_events_time` indekslerini açar.
+Migration **0004** (`0004_stage5_processes.sql`) extends existing `processes` table with `session_id`, `session_user`, `seen_at` columns (does not create a conflicting new table) and adds `idx_processes_session`, `idx_process_events_time` indexes.
 
-## 4. IPC ve Arayüz
+## 4. IPC and UI
 
-Protokol sürümü 1'dir (geriye uyumlu komut eklemesi):
-`get_process_summary`, `list_processes`, `list_process_events`.
-Ayrıntılar: [IPC protokolü](../api/ipc-protocol.md).
+Protocol version is 1 (backward-compatible command additions): `get_process_summary`, `list_processes`, `list_process_events`.
+Details: [IPC protocol](../api/ipc-protocol.md).
 
-.NET eşlemesi: `EngineClient.GetProcessSummaryAsync()` →
-`ProcessSummary`, `EngineClient.ListProcessesAsync(ProcessListRequest)` →
-`ProcessPage`, `EngineClient.ListProcessEventsAsync(ProcessEventListRequest)`
-→ `ProcessEventPage`.
+.NET mapping: `EngineClient.GetProcessSummaryAsync()` -> `ProcessSummary`, `EngineClient.ListProcessesAsync(ProcessListRequest)` -> `ProcessPage`, `EngineClient.ListProcessEventsAsync(ProcessEventListRequest)` -> `ProcessEventPage`.
 
-WPF kabuğunda durum kartında aktif süreç, oturum, yükseltilmiş süreç ve
-süreç olay sayıları; alt kartta en yeni 12 süreç yaşam olayı
-(zaman, tür, PID, oturum, süreç görünümü) listelenir.
+The WPF status card shows active processes, sessions, elevated processes, and process event counts; the lower card lists the newest 12 process lifecycle events (time, type, PID, session, image path).
 
-## 5. Sınırlamalar
+## 5. Limitations
 
-- Kullanıcı modu yalnız izleme: ağ/registry/persistence korelasyonu, karantina
-  ve geri alma bu aşamada yoktur (Aşama 5+).
-- Process diff'i anlık süreç yürütme (kill, exec, oturum geçişi) olayları
-  üretmez; yalnızca snapshot farkı (created/exited) bildirir.
-- Oturum bilgisi yalnızca WTS'ten gelir; oturum geçişi/katılımı yansıtmaz.
-- Risk puanı statik analiz puanlarına dayanır; süreç eşleşmesi puanı
-  korelasyon vaka bonusuna eklenir.
-- Windows hedeflenir; non-Windows platformda `collect_snapshot` `Unsupported`
-  hatası döner.
+- User-mode observation only: network/registry/persistence correlation, quarantine, and rollback are out of scope for this stage (Stage 5+).
+- Process diff does not produce instant execution/kill/session-switch telemetry; it reports snapshot differences (created/exited) only.
+- Session info comes from WTS only; it does not reflect session transitions/logon events.
+- Risk score is based on static analysis scores; process matching adds correlation case bonus.
+- Windows target only; on non-Windows platforms `collect_snapshot` returns `Unsupported`.

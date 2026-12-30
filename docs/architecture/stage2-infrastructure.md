@@ -1,285 +1,202 @@
-# Aşama 2 — Temel Altyapı Mimarisi
+# Stage 2 - Core Infrastructure Architecture
 
-Bu belge Aşama 2'de kurulan altyapıyı, tasarım kararlarını ve bilinen sınırları anlatır.
-Aşama 1'de onaylanan mimari korunmuştur; tek sürüm değişikliği masaüstü tarafında
-`.NET 8` yerine **.NET 10 LTS** kullanılmasıdır (.NET 8 LTS desteği Kasım 2026'da sona erdi).
+This document describes the infrastructure built in Stage 2, key design decisions, and known limitations.
+The architecture approved in Stage 1 is preserved; the only version change on the desktop side is using **.NET 10 LTS** instead of .NET 8 (.NET 8 LTS support ended November 2026).
 
-## 1. Kapsam
+## 1. Scope
 
-Aşama 2'de teslim edilenler:
+Delivered in Stage 2:
 
-- Git deposu, Rust çalışma alanı ve .NET çözümü
-- Windows servisi olarak çalışabilen, `--console` geliştirme modu olan motor ikilisi
-- Named Pipe üzerinden JSON Lines IPC (protokol v1: `ping`, `get_status`, `list_events`)
-- SQLite şeması, sürümlü migration mekanizması, olay/ayar/denetim deposu
-- Yapılandırma (JSON, doğrulama, ilk çalıştırmada oluşturma), günlükleme (günlük dönen dosya)
-- Tutarlı hata tipleri (Rust ve .NET) ve IPC hata kodları
-- .NET IPC sözleşmeleri, Named Pipe istemci kütüphanesi, SCM sarmalayıcısı, WPF kabuğu
-- Birim, entegrasyon ve uçtan uca testler; servis kurulum/kaldırma betikleri
+- Git repository, Rust workspace, and .NET solution
+- Engine binary that can run as a Windows service and in `--console` development mode
+- JSON Lines IPC over Named Pipe (protocol v1: `ping`, `get_status`, `list_events`)
+- SQLite schema, versioned migration mechanism, event/settings/audit stores
+- Configuration (JSON, validation, created on first run), logging (daily rolling file)
+- Consistent error types (Rust and .NET) and IPC error codes
+- .NET IPC contracts, Named Pipe client library, SCM wrapper, WPF shell
+- Unit, integration, and end-to-end tests; service install/uninstall scripts
 
-Kapsam dışı (sonraki aşamalar): dosya sistemi/process/registry/ağ izleme, dosya zekâsı,
-korelasyon, risk motoru, alarm üretimi, karantina, gerçek zamanlı olay akışı (push),
-tam WPF arayüzü, MSI/kod imzalama, çekirdek sürücüsü veya sandbox.
+Out of scope (later stages): filesystem/process/registry/network monitoring, file intelligence, correlation, risk engine, alert generation, quarantine, real-time push event stream, full WPF UI, MSI/code signing, kernel driver or sandbox.
 
-## 2. Bileşen Diyagramı
+## 2. Component Diagram
 
 ```text
-┌─────────────────────────────── Windows ───────────────────────────────┐
-│                                                                       │
-│  ┌────────────────────────┐         ┌──────────────────────────────┐   │
-│  │ SecretShadow.exe (WPF) │         │ Windows Servisi (SCM)        │   │
-│  │  MainWindow            │         │  SecretShadowEngine          │   │
-│  │  MainViewModel         │         │  (veya --console süreci)     │   │
-│  │    ├─ EngineClient ────┼─────────┼─► ss_service                │   │
-│  │    └─ EngineService    │ Named   │    ├─ EngineHandler          │   │
-│  │       (SCM durumu)     │ Pipe    │    │   ├─ ss_ipc sunucu      │   │
-│  └────────────────────────┘ JSONL   │    │   ├─ ss_db (SQLite)     │   │
-│                                    │    │   └─ ss_core (config,    │   │
-│  ┌────────────────────────┐         │    │       log, model)       │   │
-│  │ windows-service / SCM  │◄────────┼────┘                         │   │
-│  └────────────────────────┘         │  %ProgramData%\SecretShadow  │   │
-│                                     │   ├─ config.json             │   │
-│                                     │   ├─ secretshadow.db (+WAL)  │   │
-│                                     │   └─ logs\*.log              │   │
-│                                     └──────────────────────────────┘   │
-└───────────────────────────────────────────────────────────────────────┘
++------------------------------------- Windows --------------------------------------+
+|                                                                                      |
+|  +----------------------------+         +-----------------------------------------+   |
+|  | SecretShadow.exe (WPF)     |         | Windows Service (SCM)                   |   |
+|  |  MainWindow                |         |  SecretShadowEngine                     |   |
+|  |  MainViewModel             |         |  (or --console process)                 |   |
+|  |    -> EngineClient  -------+--JSONL--+-> ss_service                           |   |
+|  |    -> EngineService        |  Pipe   |    -> EngineHandler                     |   |
+|  |       (SCM status)         |         |       -> ss_ipc server                  |   |
+|  +----------------------------+         |       -> ss_db (SQLite)                 |   |
+|                                         |       -> ss_core (config, log, model)   |   |
+|  +----------------------------+         |                                         |   |
+|  | windows-service / SCM      |<--------+  %ProgramData%\SecretShadow             |   |
+|  +----------------------------+         |   -> config.json                        |   |
+|                                         |   -> secretshadow.db (+WAL)             |   |
+|                                         |   -> logs\*.log                         |   |
+|                                         +-----------------------------------------+   |
++--------------------------------------------------------------------------------------+
 ```
 
-## 3. Rust Çalışma Alanı (`engine/`)
+## 3. Rust Workspace (`engine/`)
 
-| Crate | Sorumluluk | Windows API'si |
+| Crate | Responsibility | Windows API |
 | --- | --- | --- |
-| `ss_core` | Sürüm/protokol sabitleri, yapılandırma, hata tipleri, olay modeli, günlükleme | Hayır |
-| `ss_db` | SQLite bağlantısı, PRAGMA'lar, migration'lar, olay/ayar/denetim işlemleri | Hayır |
-| `ss_ipc` | Protokol tipleri, SDDL/DACL, Named Pipe sunucusu, istemci kimliği | Evet |
-| `ss_service` | `secretshadow-engine` ikilisi, komut işleyici, çalışma zamanı, SCM entegrasyonu | Evet |
+| `ss_core` | Version/protocol constants, config, error types, event model, logging | No |
+| `ss_db` | SQLite connection, PRAGMAs, migrations, event/settings/audit operations | No |
+| `ss_ipc` | Protocol types, SDDL/DACL, Named Pipe server, client identity | Yes |
+| `ss_service` | `secretshadow-engine` binary, command handler, runtime, SCM integration | Yes |
 
-`ss_ipc` `#![cfg(windows)]` olduğundan çalışma alanı yalnızca Windows'ta derlenir.
-Sürüm `0.1.0`, edition 2024, minimum Rust 1.85'tir. Release profili ince LTO, `panic = "abort"`
-ve sembol kaldırma kullanır.
+Because `ss_ipc` is `#![cfg(windows)]`, the workspace builds on Windows only.
+Version `0.1.0`, edition 2024, minimum Rust 1.85. Release profile uses thin LTO, `panic = "abort"`, and symbol stripping.
 
 ### 3.1 `ss_core`
 
-- **Sabitler (`version.rs`):** motor sürümü `CARGO_PKG_VERSION`'dan gelir; protokol sürümü 1,
-  servis adı `SecretShadowEngine`, varsayılan boru `\\.\pipe\SecretShadow.Engine`.
-- **Yapılandırma (`config.rs`):** `EngineConfig { ipc, database, logging }`. Dosya yoksa
-  varsayılanlar yazılır; bilinmeyen alanlar (`deny_unknown_fields`) reddedilir; tüm alanlar
-  `validate()` ile sınırlanır. `EnginePaths` veri dizini, config ve log yollarını türetir.
-- **Model (`model.rs`):** `Severity` (`info` < `low` < `medium` < `high` < `critical`),
-  `EventRecord` (camelCase JSON, `details` serbest JSON), `NewEvent`, `EventPage`, RFC 3339 UTC
-  zaman damgaları.
-- **Günlükleme (`logging.rs`):** `tracing` abonesi; günlük dönen dosya
-  (`logs\secretshadow-engine.YYYY-MM-DD.log`), isteğe bağlı stdout katmanı, `SECRETSHADOW_LOG`
-  ortam değişkeni ile filtre geçersiz kılma, başlangıçta eski `secretshadow-engine*.log`
-  dosyalarını silme (başka dosyalara dokunulmaz). Yazıcı `tracing-appender`'ın bloklamayan
-  kuyruğunu kullanır; `LogGuard` düşürüldüğünde tampon boşaltılır.
+- **Constants (`version.rs`):** engine version comes from `CARGO_PKG_VERSION`; protocol version is 1, service name is `SecretShadowEngine`, default pipe is `\\.\pipe\SecretShadow.Engine`.
+- **Configuration (`config.rs`):** `EngineConfig { ipc, database, logging }`. If file is missing, defaults are written; unknown fields are rejected (`deny_unknown_fields`); all fields are validated with `validate()`. `EnginePaths` derives data dir, config, and log paths.
+- **Model (`model.rs`):** `Severity` (`info` < `low` < `medium` < `high` < `critical`), `EventRecord` (camelCase JSON, free-form `details` JSON), `NewEvent`, `EventPage`, RFC 3339 UTC timestamps.
+- **Logging (`logging.rs`):** `tracing` subscriber; daily rolling file (`logs\secretshadow-engine.YYYY-MM-DD.log`), optional stdout layer, filter override via `SECRETSHADOW_LOG`, old `secretshadow-engine*.log` files cleaned on startup (other files untouched). Writer uses `tracing-appender` non-blocking queue; `LogGuard` flushes on drop.
 
 ### 3.2 `ss_db`
 
-- **Bağlantı:** `Db::open` WAL, `synchronous=NORMAL`, `foreign_keys=ON` ve 5 sn `busy_timeout`
-  uygular; tek `Mutex<Connection>` arkasındadır. Ağır çağrılar `ss_service` içinde
-  `spawn_blocking` ile Tokio işçi thread'lerinden ayrılır.
-- **Migration'lar:** `schema_migrations` tablosu ve gömülü SQL dosyaları
-  (`migrations/0001_baseline.sql`). Her migration tek transaction içinde uygulanır; hata
-  durumunda geri alınır. Yeni migration eklemek dosya ekleyip listeye kaydetmekten ibarettir.
-- **Baseline şema:** Aşama 1 veri modelinin tamamı (dosyalar, hash'ler, analizler, itibar,
-  process'ler, registry/ağ/persistence gözlemleri, olaylar, korelasyonlar, risk, alarm,
-  karantina, ayarlar, denetim kaydı). Aşama 3–8'in dolduracağı tablolar şimdiden hazırdır.
-- **Olaylar:** `insert_event`, `list_events` (en yeniden eskiye, `category` ve `min_severity`
-  filtreleri, limit 200'e, offset 1.000.000'e kırpılır; limit 0 varsayılan 50'ye döner).
-- **Ayarlar/denetim:** `get_setting`, `set_setting` (değer geçerli JSON olmalı; UPSERT),
-  `append_audit`, `audit_count`.
-- **Sağlık:** `health()` şema sürümü, beklenen en yüksek sürüm ve olay sayısını döner.
+- **Connection:** `Db::open` applies WAL, `synchronous=NORMAL`, `foreign_keys=ON`, and 5s `busy_timeout`; single `Mutex<Connection>`. Heavy calls are moved off Tokio worker threads with `spawn_blocking` in `ss_service`.
+- **Migrations:** `schema_migrations` table and embedded SQL files (`migrations/0001_baseline.sql`). Each migration runs in a single transaction; on error it rolls back. Adding a new migration means adding a file and registering it in the list.
+- **Baseline schema:** Full Stage 1 data model (files, hashes, analyses, reputation, processes, registry/network/persistence observations, events, correlations, risk, alerts, quarantine, settings, audit log). Tables to be populated in Stages 3-8 already exist.
+- **Events:** `insert_event`, `list_events` (newest first, `category` and `min_severity` filters, limit clamped to 200, offset clamped to 1,000,000; limit 0 falls back to default 50).
+- **Settings/audit:** `get_setting`, `set_setting` (value must be valid JSON; UPSERT), `append_audit`, `audit_count`.
+- **Health:** `health()` returns schema version, latest expected version, and event count.
 
-Şema dosya içeriği veya gizli değer saklamaz; `events.details_json` yapısal özet tutar.
+The schema does not store raw file content or secrets; `events.details_json` holds structural summaries.
 
-### 3.3 `ss_service` Çalışma Zamanı
+### 3.3 `ss_service` Runtime
 
-`run_engine(options, shutdown_rx)` hem konsol hem servis modunun tek giriş noktasıdır:
+`run_engine(options, shutdown_rx)` is the single entry point for both console and service modes:
 
-1. `config.json` yüklenir veya varsayılanlarla oluşturulur; `--pipe` verilmişse çalışma
-   zamanı kopyasında geçersiz kılınır ve tüm yapılandırma yeniden doğrulanır
-   (geçersiz `--pipe` dosyaya yazılmaz).
-2. Veri dizini ve log dizini oluşturulur, günlükleme başlatılır.
-3. SQLite açılır, migration'lar uygulanır.
-4. `engine` / `info` / `Engine started` olayı (mod, sürüm, boru adı) ve `audit_log` kaydı
-   (`engine.start`) yazılır.
-5. `IpcServer` oluşturulur ve `shutdown_rx` ile birlikte çalıştırılır.
-6. Kapanış sinyali geldiğinde kabul döngüsü durur; `Engine stopped` olayı (`uptimeSecs`) ve
-   `engine.stop` / `ok` denetim kaydı yazılır. IPC sunucusu hata ile sonlanırsa (ör. boru
-   adı kullanılamaz hale geldi) `Engine stopped with error` (`high`) olayı ve
-   `engine.stop` / `error` denetim kaydı yazılır; `run_engine` hatayı geri döndürür.
+1. `config.json` is loaded or created with defaults; if `--pipe` is provided, it overrides the runtime copy and the full config is revalidated (`--pipe` is not written to disk).
+2. Data and log directories are created, logging starts.
+3. SQLite is opened, migrations are applied.
+4. `engine` / `info` / `Engine started` event (mode, version, pipe name) and `audit_log` record (`engine.start`) are written.
+5. `IpcServer` is created and runs with `shutdown_rx`.
+6. On shutdown signal, accept loop stops; `Engine stopped` event (`uptimeSecs`) and `engine.stop` / `ok` audit record are written. If IPC server exits with error (e.g. pipe name became unavailable), `Engine stopped with error` (`high`) and `engine.stop` / `error` audit record are written; `run_engine` returns the error.
 
-**Konsol modu (`--console`):** ayrı Tokio çalışma zamanı (2 işçi thread), `Ctrl+C` sinyali
-`shutdown_rx`'i tetikler, günlükler stdout'a da yazılır.
+**Console mode (`--console`):** separate Tokio runtime (2 worker threads), `Ctrl+C` triggers `shutdown_rx`, logs also go to stdout.
 
-**Servis modu:** `windows-service` ile SCM'ye bağlanır. `Stop`/`Shutdown` kontrolü
-`shutdown_tx`'i `true` yapar; `Interrogate` kabul edilir. Durum geçişi
-`StartPending → Running → Stopped` şeklindedir; hata halinde servis çıkış kodu 1'dir.
-`StartPending` aşamasında bekleme ipucu 10 saniyedir; `run_engine` hatası servisi durdurur.
+**Service mode:** connects to SCM via `windows-service`. `Stop`/`Shutdown` controls set `shutdown_tx` to `true`; `Interrogate` is accepted. State transitions are `StartPending -> Running -> Stopped`; on error service exit code is 1. `StartPending` wait hint is 10 seconds; `run_engine` error stops the service.
 
-**Komut işleyici (`handler.rs`):**
+**Command handler (`handler.rs`):**
 
-| Komut | Yetki | Yanıt |
+| Command | Permission | Response |
 | --- | --- | --- |
-| `ping` | Her etkileşimli kullanıcı | `pong`, sürümler, sunucu zamanı, çekirdekten gelen istemci PID ve bağlantı kimliği |
-| `get_status` | Her etkileşimli kullanıcı | durum, sürüm, çalışma süresi, mod, veritabanı sağlığı, IPC sayaçları, istemci PID/yükseltme bilgisi |
-| `list_events` | Her etkileşimli kullanıcı | filtrelenmiş/sayfalanmış olaylar |
+| `ping` | Any interactive user | `pong`, versions, server time, kernel-provided client PID and connection ID |
+| `get_status` | Any interactive user | state, version, uptime, mode, DB health, IPC counters, client PID/elevation info |
+| `list_events` | Any interactive user | filtered/paginated events |
 
-`ADMIN_COMMANDS` listesi ve yükseltme kontrolü tek choke point olarak korunur; Aşama 2'de
-liste boştur. `list_events` gövdesi `deny_unknown_fields` ile ayrıştırılır ve kategori
-filtresi 64 karakterle sınırlanır. Veritabanı hataları istemciye ayrıntı sızdırmadan
-`internal_error` olarak döner; ayrıntı günlüğe yazılır.
+`ADMIN_COMMANDS` list and elevation check are kept as a single choke point; in Stage 2 the list is empty. `list_events` payload is parsed with `deny_unknown_fields` and category filter is limited to 64 chars. DB errors are returned to client as `internal_error` without leaking details; details are logged.
 
-### 3.4 IPC Sunucusu ve Güvenlik (`ss_ipc`)
+### 3.4 IPC Server and Security (`ss_ipc`)
 
-- **Boru adı:** yapılandırmadaki `\\.\pipe\...` yolu. İlk örnek `first_pipe_instance(true)`
-  ile açılır; ad başka bir süreçteyse motor başlamaz. Her bağlantı kabul edilir edilmez
-  bir sonraki dinleyici örnek oluşturulur.
-- **DACL:** `D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;IU)`. `SYSTEM` ve `Administrators` tam,
-  etkileşimli kullanıcılar oku/yaz. Kalıtım kapalıdır (`P`). Boş, DACL'siz veya
-  `NO_ACCESS_CONTROL` içeren SDDL reddedilir. `PIPE_REJECT_REMOTE_CLIENTS` açıktır.
-- **Bağlantı sınırı:** `active` sayacı compare-exchange döngüsüyle atomik olarak artırılır;
-  sınır aşılırsa yeni boru örneği kapatılır. `total` toplam kabul sayısını tutar.
-- **İstek işleme:** Bağlantı başına sıralı; bağlantılar arası eşzamanlı. Satırlar `\n` ile
-  sonlanır, `max_message_bytes` sınırı okuma sırasında uygulanır (aşımda `message_too_large`
-  yanıtı ve bağlantının kapatılması). Geçersiz UTF-8 / bozuk JSON / yanlış protokol sürümü
-  bağlantıyı öldürmeden hata yanıtı alır. İstek `id`'si yanıta aynen konur.
-- **İstemci bağlamı:** `GetNamedPipeClientProcessId` ile çekirdekten PID, ardından
-  `OpenProcess` + `OpenProcessToken` + `GetTokenInformation(TokenElevation)` ile yükseltme
-  durumu. PID alınamazsa `None`, yükseltme bilinmiyorsa `false` kullanılır (fail-closed).
-- **Kapanış:** kabul döngüsü `watch` sinyaliyle durur, dinleyici örnek kapatılır. Açık
-  istemci bağlantıları süreç çıkışında kapanır; ayrı bir "drain" bekleme süresi yoktur
-  (bkz. Bilinen Sınırlar).
+- **Pipe name:** `\\.\pipe\...` path from config. First instance is opened with `first_pipe_instance(true)`; if the name is held by another process, engine fails to start. A next listener instance is created after each accepted connection.
+- **DACL:** `D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;IU)`. `SYSTEM` and `Administrators` get full access, interactive users get read/write. Inheritance is disabled (`P`). Empty/no-DACL/`NO_ACCESS_CONTROL` SDDL is rejected. `PIPE_REJECT_REMOTE_CLIENTS` is enabled.
+- **Connection limit:** `active` counter is incremented atomically with compare-exchange loop; when limit is exceeded the new pipe instance is closed. `total` tracks accepted connection count.
+- **Request handling:** Sequential per connection; concurrent across connections. Lines end with `\n`, `max_message_bytes` is enforced during read (oversize gets `message_too_large` response and connection closes). Invalid UTF-8 / malformed JSON / wrong protocol version return an error response without killing the connection. Request `id` is echoed back.
+- **Client context:** PID from `GetNamedPipeClientProcessId`, then elevation via `OpenProcess` + `OpenProcessToken` + `GetTokenInformation(TokenElevation)`. If PID cannot be obtained, `None` is used; if elevation is unknown, `false` is used (fail-closed).
+- **Shutdown:** accept loop stops on `watch` signal, listener instance is closed. Open client connections close on process exit; there is no separate drain timeout (see Known Limitations).
 
-## 4. .NET Tarafı (`desktop/`)
+## 4. .NET Side (`desktop/`)
 
-| Proje | Hedef | Sorumluluk |
+| Project | Target | Responsibility |
 | --- | --- | --- |
-| `SecretShadow.Contracts` | `net10.0` | `IpcProtocol` sabitleri, istek/yanıt/olay DTO'ları, `IpcJson` (camelCase, null alanları atla) |
-| `SecretShadow.Client` | `net10.0` | `EngineClient`: bağlanma, istek/yanıt eşleme, zaman aşımı, okuma döngüsü, push olayları, boyut sınırı, temiz kapanış |
-| `SecretShadow.ServiceControl` | `net10.0-windows` | `EngineService`: SCM durumu, başlatma/durdurma; `EngineServiceException` |
-| `SecretShadow.App` | `net10.0-windows` (WPF) | Aşama 2 kabuğu: bağlantı durumu, motor/veritabanı özeti, son 25 olay, `Yenile` |
-| `SecretShadow.Client.Tests` | `net10.0` (xUnit) | Sahte Named Pipe sunucusuyla istemci ve sözleşme testleri |
+| `SecretShadow.Contracts` | `net10.0` | `IpcProtocol` constants, request/response/event DTOs, `IpcJson` (camelCase, omit nulls) |
+| `SecretShadow.Client` | `net10.0` | `EngineClient`: connect, request/response matching, timeout, read loop, push events, size limit, clean shutdown |
+| `SecretShadow.ServiceControl` | `net10.0-windows` | `EngineService`: SCM status, start/stop; `EngineServiceException` |
+| `SecretShadow.App` | `net10.0-windows` (WPF) | Stage 2 shell: connection status, engine/db summary, last 25 events, `Refresh` |
+| `SecretShadow.Client.Tests` | `net10.0` (xUnit) | Client and contract tests with fake Named Pipe server |
 
-Ortak ayarlar `Directory.Build.props` ile gelir: nullable, implicit usings, en son C# dili,
-uyarıların hata sayılması, deterministik derleme. Dış MVVM paketi kullanılmadı.
+Shared settings come from `Directory.Build.props`: nullable, implicit usings, latest C# language, warnings as errors, deterministic build. No external MVVM package.
 
-### 4.1 `EngineClient` davranışı
+### 4.1 `EngineClient` behavior
 
-- Boru adı `\\.\pipe\Ad` veya düz `Ad` kabul edilir; sunucu/uzak yollar ve ad kısmındaki
-  ayırıcılar reddedilir.
-- `ConnectAsync(timeout)` zaman aşımına ve iptale duyarlıdır; başarısızlıkta
-  `EngineConnectionException` (veya iptalde `OperationCanceledException`) atar.
-- Her istek benzersiz bir `id` taşır; yanıtlar bir okuma döngüsünde `id` ile eşlenir.
-  İstek başına zaman aşımı `EngineRequestTimeoutException` üretir ve bağlantı kullanılabilir
-  kalır.
-- `SendAsync` `ok: false` yanıtını ham olarak döndürür; tipli sarmalayıcılar
-  (`PingAsync`, `GetStatusAsync`, `ListEventsAsync`) `EngineRemoteException`'a çevirir.
-- `ok` alanı olmayıp `event` alanı olan mesajlar push olayı sayılır ve `EventReceived` ile
-  yayılır (protokolde ayrılmıştır; motor v1 henüz push göndermez). Abone istisnası okuma
-  döngüsünü öldürmez.
-- Gelen satırlar `maxMessageBytes` sınırına tabidir; aşım veya protokol ihlali okuma
-  döngüsünü durdurur, bekleyen istekler `EngineProtocolException` ile tamamlanır.
-- Bağlantı koptuğunda bekleyen istekler `EngineConnectionException` alır. `DisposeAsync`
-  iptal eder, boruyu kapatır, okuma döngüsünü bekler ve kalan istekleri hata ile kapatır.
-- Yanıt yükü `JsonElement` olarak taşınır; `details` gibi şeması esnek alanlar istemciyi
-  kırmaz.
+- Pipe name accepts `\\.\pipe\Name` or plain `Name`; server/remote paths and separators in name part are rejected.
+- `ConnectAsync(timeout)` respects timeout and cancellation; on failure throws `EngineConnectionException` (or `OperationCanceledException` on cancel).
+- Each request carries a unique `id`; responses are matched by `id` in a read loop. Per-request timeout produces `EngineRequestTimeoutException` and keeps connection usable.
+- `SendAsync` returns raw `EngineResponse` for `ok: false`; typed wrappers (`PingAsync`, `GetStatusAsync`, `ListEventsAsync`) convert to `EngineRemoteException`.
+- Messages with no `ok` field but with `event` field are treated as push events and emitted via `EventReceived` (reserved in protocol; engine v1 does not emit push yet). Subscriber exceptions do not kill the read loop.
+- Incoming lines are subject to `maxMessageBytes`; overflow or protocol violation stops read loop and completes pending requests with `EngineProtocolException`.
+- On disconnect, pending requests receive `EngineConnectionException`. `DisposeAsync` cancels, closes pipe, awaits read loop, and completes remaining requests with error.
+- Response payload is carried as `JsonElement`; flexible-schema fields like `details` do not break the client.
 
-### 4.2 WPF Kabuğu (Aşama 2)
+### 4.2 WPF Shell (Stage 2)
 
-`MainViewModel` açılışta ve `Yenile` tıklamasında:
+`MainViewModel` on startup and on `Refresh` click:
 
-1. SCM'den servis durumunu okur (yönetici gerekmez; kurulu değilse "kurulu değil").
-2. Boruya bağlanır (yoksa 3 sn bekler), `get_status` ve `list_events(limit=25)` çağırır.
-3. Motor sürümü, mod, çalışma süresi, şema sürümü, olay sayısı, veritabanı boyutu ve olay
-   listesini gösterir.
-4. Bağlantı hatasında istemciyi sıfırlar, alanları temizler ve Türkçe bir ipucu gösterir
-   (`cargo run -p ss_service -- --console`).
+1. Reads service status from SCM (no admin required; shows "not installed" if absent).
+2. Connects to pipe (waits up to 3 s if missing), calls `get_status` and `list_events(limit=25)`.
+3. Shows engine version, mode, uptime, schema version, event count, database size, and event list.
+4. On connection error, resets client, clears fields, and shows an English hint (`engine\secretshadow-engine.exe --console`).
 
-Bu arayüz bir geliştirme/doğrulama kabuğudur; gerçek pano ve modüller sonraki aşamalarda
-gelecektir. Arka planda otomatik yenileme veya canlı olay akışı yoktur.
+This UI is a development/verification shell; real dashboard and modules come in later stages. No background auto-refresh or live event stream.
 
-## 5. Hata Yönetimi
+## 5. Error Handling
 
-| Katman | Tip | Kullanım |
+| Layer | Type | Usage |
 | --- | --- | --- |
-| `ss_core` | `CoreError::{Config, Io, Serde}` | Yapılandırma, dosya, serileştirme |
-| `ss_db` | `DbError::{Sqlite, Io, Migration, Data, Poisoned}` | Depolama ve migration |
-| `ss_ipc` | `IpcError::{Io, Security, Protocol}` | Boru, SDDL, protokol |
-| `ss_service` | `EngineError::{Core, Db, Ipc, Io, Task}` | Çalışma zamanı |
-| IPC | `error.code` + `error.message` | İstemciye kararlı, düşük ayrıntılı hata |
-| .NET | `EngineClientException` türevleri | Bağlantı, protokol, uzak hata, zaman aşımı |
+| `ss_core` | `CoreError::{Config, Io, Serde}` | Config, file, serialization |
+| `ss_db` | `DbError::{Sqlite, Io, Migration, Data, Poisoned}` | Storage and migration |
+| `ss_ipc` | `IpcError::{Io, Security, Protocol}` | Pipe, SDDL, protocol |
+| `ss_service` | `EngineError::{Core, Db, Ipc, Io, Task}` | Runtime |
+| IPC | `error.code` + `error.message` | Stable, low-detail client error |
+| .NET | `EngineClientException` derivatives | Connection, protocol, remote error, timeout |
 
-IPC hata kodları protokol belgesinde listelenmiştir. İstemciye asla SQLite hata metni,
-dosya yolu veya yığın izi gönderilmez; bunlar günlüğe yazılır.
+IPC error codes are listed in the protocol document. SQLite error text, file paths, or stack traces are never sent to client; they are logged.
 
-## 6. Yapılandırma, Günlükler ve Dosya Yolları
+## 6. Configuration, Logs, and File Paths
 
-| Öğe | Yol |
+| Item | Path |
 | --- | --- |
-| Varsayılan veri dizini | `%ProgramData%\SecretShadow` (`SECRETSHADOW_DATA_DIR` veya `--data-dir` ile değişir) |
-| Yapılandırma | `<veri>\config.json` (`--config` ile değişir) |
-| Veritabanı | `<veri>\<database.file_name>` (varsayılan `secretshadow.db`) |
-| Günlükler | `<veri>\logs\secretshadow-engine.YYYY-MM-DD.log` |
-| Servis adı | `SecretShadowEngine` |
+| Default data dir | `%ProgramData%\SecretShadow` (override with `SECRETSHADOW_DATA_DIR` or `--data-dir`) |
+| Config | `<data>\config.json` (override with `--config`) |
+| Database | `<data>\<database.file_name>` (default `secretshadow.db`) |
+| Logs | `<data>\logs\secretshadow-engine.YYYY-MM-DD.log` |
+| Service name | `SecretShadowEngine` |
 
-Günlük dosyası yazıcısı oluşturulamazsa motor çalışmaya devam eder (dosya katmanı olmadan);
-diğer başlatma hataları (geçersiz config, açılamayan veritabanı, tutulan boru adı) motoru
-durdurur ve konsolda / SCM çıkış kodunda raporlanır.
+If the log file writer cannot be created, engine continues (without file layer); other startup errors (invalid config, unopenable DB, held pipe name) stop engine and are reported in console / SCM exit code.
 
-## 7. Doğrulama Özeti
+## 7. Verification Summary
 
-Aşama 2 sonunda çalıştırılan komutlar ve sonuçları:
+Commands run at end of Stage 2 and results:
 
-| Komut | Sonuç |
+| Command | Result |
 | --- | --- |
-| `cargo test --workspace` | 42 test geçti, 0 başarısız (birim + entegrasyon + e2e) |
-| `cargo clippy --workspace --all-targets` | 0 uyarı, 0 hata |
-| `dotnet build desktop\SecretShadow.slnx` | 0 uyarı, 0 hata |
-| `dotnet test desktop\SecretShadow.slnx` | 16 test geçti, 0 başarısız |
-| Gerçek motor (`--console`) + .NET `EngineClient` duman testi | `ping`, `get_status`, `list_events`, uzak hata ve bilinmeyen komut beklendiği gibi |
-| Gerçek motor + WPF kabuğu (`SecretShadow.exe`) duman testi | Pencere açıldı, `SECRETSHADOW_PIPE` ile verilen boruya bağlandı (motor günlüğünde aynı PID), pencere kapatılınca bağlantı temiz kapandı (çıkış kodu 0) |
+| `cargo test --workspace` | 42 tests passed, 0 failed (unit + integration + e2e) |
+| `cargo clippy --workspace --all-targets` | 0 warnings, 0 errors |
+| `dotnet build desktop\SecretShadow.slnx` | 0 warnings, 0 errors |
+| `dotnet test desktop\SecretShadow.slnx` | 16 tests passed, 0 failed |
+| Real engine (`--console`) + .NET `EngineClient` smoke test | `ping`, `get_status`, `list_events`, remote error and unknown command behaved as expected |
+| Real engine + WPF shell (`SecretShadow.exe`) smoke test | Window opened, connected to pipe given via `SECRETSHADOW_PIPE` (same PID in engine log), connection closed cleanly on window close (exit code 0) |
 
-Kapsanan başlıca senaryolar:
+Key scenarios covered:
 
-- Yapılandırma varsayılanları, doğrulama sınırları, bilinmeyen alan reddi, dosya oluşturma
-- Migration'ların uygulanması, geri alınması ve baseline tabloların varlığı
-- WAL modu, yabancı anahtar zorlaması, olay sıralama/filtreleme/sayfalama, ayar ve denetim
-- SDDL doğrulama, istemci PID ve yükseltme tespiti
-- Boru üzerinden ping, bilinmeyen komut, bozuk JSON, sürüm uyumsuzluğu, aşırı büyük mesaj,
-  eşzamanlı bağlantı sayımı, bağlantı sınırı aşımında bağlantının reddedilmesi ve boşalan
-  yuvanın yeniden kullanılması, aynı boruya ikinci sunucunun reddi
-- Gerçek motor yaşam döngüsü: başlangıç olayı, `get_status`, `list_events`, filtre,
-  geçersiz gövde, kapanışta `Engine stopped` ve denetim kayıtları, ikinci motor çakışması
-- .NET istemcisi: istek/yanıt, uzak hata eşleme, bağlantı hatası, push olayı, protokol
-  ihlali, aşırı yanıt reddi, bekleyen isteklerin hata ile kapanması, zaman aşımı sonrası
-  bağlantının kullanılabilir kalması, boru adı normalizasyonu
+- Config defaults, validation bounds, unknown-field rejection, file creation
+- Migration apply/rollback and baseline table presence
+- WAL mode, foreign key enforcement, event ordering/filtering/pagination, settings and audit
+- SDDL validation, client PID and elevation detection
+- Pipe ping, unknown command, malformed JSON, version mismatch, oversized message, concurrent connection counting, connection-limit rejection and slot reuse, second server rejection on same pipe
+- Real engine lifecycle: startup event, `get_status`, `list_events`, filter, invalid payload, `Engine stopped` and audit records on shutdown, second engine conflict
+- .NET client: request/response, remote error mapping, connection error, push event, protocol violation, oversized response rejection, pending request completion on error, connection usable after timeout, pipe name normalization
 
-## 8. Bilinen Sınırlar (Aşama 2)
+## 8. Known Limitations (Stage 2)
 
-- **Servis kurulumu bu geliştirme ortamında uçtan uca çalıştırılmadı**: kabuk yönetici
-  değildi. Betikler PowerShell ayrıştırıcısından hatasız geçti; yönetici olmayan çağrıda
-  kurulum betiğinin net hata verdiği doğrulandı; servis olmayan modda çalıştırmanın hata
-  yolu test edildi. Kurulum, yönetici yetkisi olan bir makinede doğrulanmalıdır.
-- **Konsol `Ctrl+C` yolu** elle test edilmedi; aynı `run_engine` kapanış yolu e2e testinde
-  `watch` sinyaliyle doğrulandı.
-- **Push olayları** protokolde ve .NET istemcisinde ayrılmıştır; motor v1 hiçbir push
-  mesajı üretmez. Arayüz bu nedenle yalnızca elle yenilenir.
-- **Kapanışta bağlantı boşaltma yoktur**: kabul döngüsü durur, açık bağlantılar süreç
-  çıkışında kapanır. Aşama 3+'da gerçek zamanlı akış eklenirken kontrollü kapanış
-  (bağlantıları sonlandırma ve bekleme) tasarlanmalıdır.
-- **Servis başlangıç durumu**: SCM'ye `Running` bildirimi `run_engine` boruyu dinlemeye
-  başlamadan hemen önce yapılır; motor hazır olmadan `Running` görünebilir. Başlatma
-  hatası servisi kısa süre sonra durdurur.
-- **Tek veritabanı bağlantısı**: tüm sorgular bir mutex arkasından sıralanır. Aşama 2
-  yükü için yeterlidir; yoğun izleme yükünde okuma/yazma havuzu değerlendirilmelidir.
-- **Yapılandırma sıcak yeniden yükleme** yoktur; değişiklik servis yeniden başlatması ister.
-- **Günlük dosyası** oluşturulamazsa sessizce dosya katmanı olmadan devam edilir; ayrı bir
-  tanılama uyarısı yoktur.
-- **Kimlik doğrulama** yalnızca boru DACL'ı ve çekirdekten alınan istemci kimliğine dayanır;
-  ayrı bir oturum/anahtar katmanı yoktur. Aynı makinedeki etkileşimli kullanıcılar salt
-  okunur komutları çağırabilir.
-- **Arayüz** Aşama 2 kabuğudur: tek pencere, elle yenileme, sınırlı hata metni; tam pano,
-  ayarlar, bildirimler ve yerelleştirme altyapısı sonraki aşamalarda gelecektir.
-- **Paketleme/dağıtım** yoktur (MSI, kod imzalama, otomatik güncelleme).
+- **Service install not end-to-end tested in this dev environment**: shell was not admin. Scripts passed PowerShell parsing; non-admin install call produced a clear error; non-service run error path was tested. Install should be verified on an admin-capable machine.
+- **Console `Ctrl+C` path** was not manually tested; the same `run_engine` shutdown path was verified by e2e test with `watch` signal.
+- **Push events** are reserved in protocol and .NET client; engine v1 emits no push messages. UI is therefore manual-refresh only.
+- **No connection drain on shutdown**: accept loop stops, open connections close on process exit. Controlled shutdown (drain/wait) should be designed when real-time stream is added in Stage 3+.
+- **Service startup status**: SCM is notified `Running` just before `run_engine` starts listening; it may appear `Running` before fully ready. Startup failure stops service shortly after.
+- **Single DB connection**: all queries are serialized behind one mutex. Sufficient for Stage 2 load; read/write pool should be evaluated under heavy monitoring load.
+- **No config hot reload**; changes require service restart.
+- **Log file fallback**: if log file cannot be created, engine continues without file layer; no separate diagnostic warning.
+- **Authentication** relies only on pipe DACL and kernel-provided client identity; no separate session/key layer. Interactive users on the same machine can call read-only commands.
+- **UI** is a Stage 2 shell: single window, manual refresh, limited error text; full dashboard, settings, notifications, and localization infrastructure come later.
+- **No packaging/distribution** (MSI, code signing, auto-update).

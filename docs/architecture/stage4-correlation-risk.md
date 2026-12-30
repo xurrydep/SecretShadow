@@ -1,109 +1,83 @@
-# Aşama 4 — Korelasyon ve Açıklanabilir Risk Motoru
+# Stage 4 - Correlation and Explainable Risk Engine
 
-Bu belge SecretShadow'un **Aşama 4** kapsamını, kurallarını, sınırlarını ve
-bilinçli sınırlamaları açıklar. Önceki aşamalar:
-[Aşama 3](stage3-file-analysis.md), [IPC protokolü](../api/ipc-protocol.md).
+This document describes the scope, rules, limits, and known limitations of SecretShadow **Stage 4**.
+Previous stages: [Stage 3](stage3-file-analysis.md), [IPC protocol](../api/ipc-protocol.md).
 
-## 1. İlkeler
+## 1. Principles
 
-- **Açıklanabilirlik:** 0–100 arasındaki risk puanının her puanı kararlı bir
-  `ruleId`, Türkçe başlık/açıklama ve varsa sınırlı kanıtla döndürülür.
-- **Hüküm değil, gösterge:** Puan ve korelasyon kuralları kötü amaçlı yazılım
-  hükmü vermez; otomatik silme, karantina veya müdahale yapılmaz.
-- **Kural tabanlı ve deterministik:** Opaque model/skorlama yoktur; aynı girdi
-  her zaman aynı puanı ve gerekçeleri üretir. `confidence = 1.0` alanı yalnızca
-  deterministik kural değerlendirmesini ifade eder, kötü niyet kesinliğini değil.
-- **Sınırlı kaynak:** Korelasyon en yeni 200 analiz ve 500 `file` olayıyla,
-  en fazla 100 vaka ile sınırlıdır; analiz başına en çok 24 etken saklanır.
+- **Explainability:** Every point in the 0-100 risk score is returned with a stable `ruleId`, English title/explanation, and limited evidence when available.
+- **Indicator, not verdict:** Scores and correlation rules do not declare malware; no automatic deletion, quarantine, or intervention is performed.
+- **Rule-based and deterministic:** No opaque model/scoring; the same input always produces the same score and reasons. `confidence = 1.0` represents deterministic rule evaluation only, not certainty of malicious intent.
+- **Bounded resources:** Correlation is limited to the newest 200 analyses and 500 `file` events, at most 100 cases; at most 24 factors are stored per analysis.
 
-## 2. Modüller
+## 2. Modules
 
-| Crate / modül | Görev |
+| Crate / module | Role |
 | --- | --- |
-| `ss_correlation` | Saf, I/O'suz korelasyon: yol ve klasör bazlı gruplama, zaman penceresi, açıklanabilir vaka kuralları |
-| `ss_risk` | Saf risk puanlaması: bulgu önem derecesi + bağlam etkenleri, sınırlı toplam ve Türkçe gerekçe |
-| `ss_db::risk` | Baseline `risk_assessments` ve `correlations` tabloları üzerinde depo (migration 0003) |
-| `ss_service::risk_service` | Analiz sonrası korelasyon + risk değerlendirmesi, IPC sorguları |
-| `.NET` | 4 yeni IPC komutu, DTO'lar, `EngineClient` metotları ve WPF risk görünümü |
+| `ss_correlation` | Pure, I/O-free correlation: path/folder grouping, time window, explainable case rules |
+| `ss_risk` | Pure risk scoring: finding severity + context factors, bounded total and English rationale |
+| `ss_db::risk` | Store over baseline `risk_assessments` and `correlations` tables (migration 0003) |
+| `ss_service::risk_service` | Post-analysis correlation + risk assessment, IPC queries |
+| `.NET` | 4 new IPC commands, DTOs, `EngineClient` methods, and WPF risk view |
 
-### Korelasyon kuralları (`ss_correlation`)
+### Correlation rules (`ss_correlation`)
 
-Varsayılan zaman penceresi 300 saniyedir. Tüm kuralların kararlı kimlikleri ve
-Türkçe açıklamaları vardır:
+Default time window is 300 seconds. All rules have stable IDs and English explanations:
 
-| `ruleId` | Tetikleyici | Vaka bonusu |
+| `ruleId` | Trigger | Case bonus |
 | --- | --- | --- |
-| `corr.rapid_changes` | Aynı yol için pencere içinde ≥3 `file` olayı | +8 |
-| `corr.repeated_high_findings` | Aynı dosyada ≥2 yüksek/kritik analiz | +12 |
-| `corr.double_ext_execution` | Uzantı uyuşmazlığı/çift uzantı + çalıştırılabilir içerik | +10 |
-| `corr.archive_to_executable` | Arşiv analizini pencere içinde aynı klasörde çalıştırılabilir/script izledi | +20 |
-| `corr.encoded_script_chain` | Kodlanmış komutlu senaryo + aynı klasörde başka senaryo/PE | +18 |
-| `corr.suspicious_bundle` | Aynı klasörde ≥3 farklı dosya puanı ≥25 | +10 |
+| `corr.rapid_changes` | >= 3 `file` events for the same path within the window | +8 |
+| `corr.repeated_high_findings` | Same file analyzed >= 2 times with high/critical findings | +12 |
+| `corr.double_ext_execution` | Extension mismatch/double extension + executable content | +10 |
+| `corr.archive_to_executable` | Archive analysis followed by executable/script analysis in same folder within window | +20 |
+| `corr.encoded_script_chain` | Encoded-command script indicator + another script/PE in same folder within window | +18 |
+| `corr.suspicious_bundle` | >= 3 different files in same folder with score >= 25 | +10 |
 
-Vaka bonusu en fazla 35 puanla sınırlıdır; vaka puanı
-`min(100, max(analiz puanları) + bonus)` olarak hesaplanır. Vaka kimliği
-(`case_key`) kanonik yol ve ilk görülme zamanından türetilen kararlı bir özet
-(`case-<16 hex>`) ile oluşturulur; tekrar çalıştırmada aynı vaka güncellenir.
+Case bonus is capped at 35 points; case score is calculated as `min(100, max(analysis scores) + bonus)`. Case ID (`case_key`) is a stable digest (`case-<16 hex>`) derived from canonical path and first-seen time; reruns update the same case.
 
-### Risk etkenleri (`ss_risk`)
+### Risk factors (`ss_risk`)
 
-| `ruleId` | Koşul | Puan |
+| `ruleId` | Condition | Points |
 | --- | --- | --- |
-| `risk.finding.<ruleId>` | Her analiz bulgusunun önem derecesi (`low` 4, `medium` 10, `high` 22, `critical` 35); toplam bulgu puanı 55 ile sınırlı | 4–35 |
+| `risk.finding.<ruleId>` | Severity of each analysis finding (`low` 4, `medium` 10, `high` 22, `critical` 35); total finding points capped at 55 | 4-35 |
 | `risk.extension_mismatch` | `file.extension_mismatch` | +12 |
 | `risk.invalid_signature` | `invalid` / `untrusted` Authenticode | +30 |
 | `risk.unsigned_executable` | PE/MSI, `not_signed` / `unverified` | +18 |
-| `risk.high_entropy` | Entropi ≥ 7.5 bit/bayt ve içerik taşıyan biçim | +10 |
-| `risk.user_writable_executable` | İndirilenler/Masaüstü/Temp/AppData/Public içinde çalıştırılabilir/script | +14 |
-| `risk.double_extension` | Belge uzantısı + çalıştırılabilir/script uzantısı | +15 |
+| `risk.high_entropy` | Entropy >= 7.5 bits/byte and content-bearing format | +10 |
+| `risk.user_writable_executable` | Executable/script inside Downloads/Desktop/Temp/AppData/Public | +14 |
+| `risk.double_extension` | Document extension + executable/script extension | +15 |
 | `risk.archive_traversal` | `archive.path_traversal` | +20 |
-| `risk.too_large_skipped` | `too_large` kör noktası (puan eklemez) | 0 |
-| `risk.correlation_bonus` | Eşleşen korelasyon vakasının bonusu (≤35) | ≤35 |
+| `risk.too_large_skipped` | `too_large` cutoff (adds no points) | 0 |
+| `risk.correlation_bonus` | Bonus from matching correlation case (<=35) | <=35 |
 
-Puan düzeyi eşlemesi: `0 → info`, `1–24 → low`, `25–49 → medium`,
-`50–74 → high`, `75–100 → critical`. Toplam 100 ile sınırlıdır.
+Score-to-level mapping: `0 -> info`, `1-24 -> low`, `25-49 -> medium`, `50-74 -> high`, `75-100 -> critical`. Total is capped at 100.
 
-## 3. Veri Akışı ve Depolama
+## 3. Data Flow and Storage
 
 ```text
 AnalysisService::analyze_path
     -> persist (files, file_observations, file_hashes, file_analysis, file_events)
     -> RiskService::assess_and_store
-        -> refresh_correlation (son 200 analiz + 500 file olayı -> correlate -> upsert)
-        -> ss_risk::assess_analysis + eşleşen vaka bonusu
+        -> refresh_correlation (last 200 analyses + 500 file events -> correlate -> upsert)
+        -> ss_risk::assess_analysis + matching case bonus
         -> risk_assessments INSERT
 ```
 
-Migration **0003** (`0003_stage4_risk.sql`) Aşama 1'de belgelenmiş tabloları
-genişletir (çakışan yeni tablo oluşturmaz):
+Migration **0003** (`0003_stage4_risk.sql`) extends tables documented in Stage 1 (no conflicting new tables):
 
-- `risk_assessments`: `analysis_id`, `factors_json`, `rationale`, `case_bonus`
-  (mevcut `severity_band`, `reasons_json`, `confidence`, `model_version` alanları
-  da doldurulur; `model_version = 'stage4-rules-v1'`).
-- `correlations`: `case_key` (benzersiz indeks), `canonical_path`, `file_name`,
-  `event_count`, `analysis_count`, `risk_bonus`, `rule_ids_json`, `findings_json`.
-- İlgili indeksler.
+- `risk_assessments`: `analysis_id`, `factors_json`, `rationale`, `case_bonus` (existing `severity_band`, `reasons_json`, `confidence`, `model_version` fields are also populated; `model_version = 'stage4-rules-v1'`).
+- `correlations`: `case_key` (unique index), `canonical_path`, `file_name`, `event_count`, `analysis_count`, `risk_bonus`, `rule_ids_json`, `findings_json`.
+- Related indexes.
 
-## 4. IPC ve Arayüz
+## 4. IPC and UI
 
-Protokol sürümü 1'dir (geriye uyumlu komut eklemesi):
-`get_risk_summary`, `get_file_risk`, `list_risk_assessments`,
-`list_correlation_cases`. Ayrıntılar: [IPC protokolü](../api/ipc-protocol.md).
+Protocol version is 1 (backward-compatible command additions): `get_risk_summary`, `get_file_risk`, `list_risk_assessments`, `list_correlation_cases`. Details: [IPC protocol](../api/ipc-protocol.md).
 
-WPF kabuğu durum kartında ortalama/en yüksek risk, değerlendirme ve vaka
-sayılarını; alt kartta en yeni 15 değerlendirmenin zaman, dosya, puan, düzey ve
-gerekçesini gösterir (satır ipucunda etken listesi). Risk komutlarını
-desteklemeyen eski bir motorda yalnızca risk bölümü "desteklemiyor" mesajına
-düşer; bağlantı ve olay görünümü etkilenmez.
+The WPF shell shows average/max risk, assessment and case counts in the status card; the lower card shows the newest 15 assessments with time, file, score, level, and rationale (factor list in row tooltip/details). When connected to an older engine that does not support risk commands, only the risk section falls back to an "unsupported" message; connection and event views remain functional.
 
-## 5. Sınırlamalar
+## 5. Limitations
 
-- Zamansal korelasyon birlikte çalıştırma kanıtı değildir; yalnızca gözlemlenen
-  yakınlığı bildirir.
-- Süreç ağacı, kullanıcı oturumu, ağ/registry/persistence korelasyonu ve
-  karantina/geri alma bu aşamada yoktur (Aşama 5+).
-- Risk puanı statik analiz bulgularına dayanır; şifreli/ayıştırılamayan içerikte
-  eksik kalabilir (`risk.too_large_skipped` ve `archive.unsupported_format`
-  bu kör noktaları açıkça bildirir).
-- Sunucudan istemciye gerçek zamanlı olay akışı (push) henüz yoktur; yeni
-  değerlendirmeler `Yenile` ile görünür.
+- Temporal correlation is not proof of co-execution; it only reports observed proximity.
+- Process tree, user session, network/registry/persistence correlation, and quarantine/rollback are out of scope for this stage (Stage 5+).
+- Risk score is based on static analysis findings; it can be incomplete for encrypted/unextractable content (`risk.too_large_skipped` and `archive.unsupported_format` explicitly report these cutoffs).
+- No server-to-client real-time push yet; new assessments appear on refresh.

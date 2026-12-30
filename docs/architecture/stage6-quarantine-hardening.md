@@ -1,48 +1,38 @@
-# Aşama 6 — Karantina, Risk Uyarıları ve Sertleştirme
+# Stage 6 - Quarantine, Risk Warnings, and Hardening
 
-## Kapsam
+## Scope
 
-Bu aşama, daha önce yalnızca "bulgu/puan" üreten sisteme kullanıcı onaylı bir
-**karantina** akışı ekler. Karantina bir dosyayı silmez; dosyayı özgün
-konumundan kaldırıp motorun veri dizini altındaki `quarantine/` klasörüne
-**taşır** ve geri alınabilir bir kayıt oluşturur.
+This stage adds a user-confirmed **quarantine** flow to a system that previously only produced findings/scores. Quarantine does not delete a file; it **moves** the file from its original location into the `quarantine/` folder under the engine data directory and creates a restorable record.
 
-## Bileşenler
+## Components
 
 - `ss_db::quarantine`
-  - `quarantine_file(path, reason)`: yerel mutlak yolu doğrular, SHA-256 hesaplar,
-    hedefi benzersizleştirir, dosyayı taşır, `quarantine_items` satırı ekler.
-    DB kaydı başarısız olursa taşıma geri alınır (best-effort).
-  - `restore_quarantine(q_id)`: kayıt/geri-alınma/dosya varlığı kontrolü yapar,
-    dosyayı özgün yola taşır, `restored_at` günceller.
+  - `quarantine_file(path, reason)`: validates a local absolute path, computes SHA-256, makes the target name unique, moves the file, inserts a `quarantine_items` row. If the DB insert fails, the move is rolled back (best effort).
+  - `restore_quarantine(q_id)`: validates record/restore-state/file existence, moves the file back to the original path, updates `restored_at`.
   - `list_quarantine_items` / `get_quarantine_item`.
 - `ss_ipc` / `ss_service`
-  - `quarantine_file`, `restore_quarantine`, `list_quarantine` komutları.
-  - Payload doğrulaması: mutlak yerel yol, bilinmeyen alan reddi (`deny_unknown_fields`).
-  - Hata eşlemesi: geçersiz istek/ yol/ durum → `invalid_request`, bulunamama → `not_found`.
+  - `quarantine_file`, `restore_quarantine`, `list_quarantine` commands.
+  - Payload validation: absolute local path, unknown fields rejected (`deny_unknown_fields`).
+  - Error mapping: invalid request/path/state -> `invalid_request`, missing record -> `not_found`.
 - `.NET` (`SecretShadow.Contracts` / `SecretShadow.Client`)
-  - `QuarantineFileRequest`, `RestoreQuarantineRequest`, `ListQuarantineRequest`,
-    `QuarantineItem`, `QuarantinePage`.
+  - `QuarantineFileRequest`, `RestoreQuarantineRequest`, `ListQuarantineRequest`, `QuarantineItem`, `QuarantinePage`.
   - `EngineClient.QuarantineFileAsync/RestoreQuarantineAsync/ListQuarantineAsync`.
 - WPF
-  - Risk kartında yüksek/kritik uyarı metni ve satır bazlı "Karantina" eylemi
-    (kullanıcı MessageBox onayı).
-  - Karantina listesi kartı ve "Geri al" eylemi (kullanıcı onayı).
-  - Karantina sayısı/özeti durum görünümüne eklenir.
+  - High/critical warning text and per-row "Quarantine" action in the risk card (user MessageBox confirmation).
+  - Quarantine list card and "Restore" action (user confirmation).
+  - Quarantine count/summary added to status view.
 
-## Güvenlik Notları
+## Security Notes
 
-- Karantina/geri alma yalnızca kullanıcı onayıyla tetiklenir; otomatik silme yoktur.
-- Yol doğrulaması: boş/UNC/`\\?\`/cihaz yolları reddedilir; yalnızca yerel mutlak dosya.
-- Dosya taşıma + DB kaydı tutarlılığı için kayıt hatasında geri alma denenir.
-- Hedef çakışmalarında zaman damgalı benzersiz ad kullanılır.
-- IPC erişimi mevcut Named Pipe DACL modeli ile sınırlıdır; komutlar yine de yerel yol
-  ve durum doğrulaması yapar.
+- Quarantine/restore is triggered only with explicit user confirmation; no automatic deletion.
+- Path validation: empty/UNC/`\\?\`/device paths are rejected; only local absolute files are accepted.
+- Move + DB record consistency: on DB failure the move is rolled back.
+- On target name collisions, a timestamped unique name is used.
+- IPC access is limited by the existing Named Pipe DACL model; commands still perform local path and state validation.
 
-## Sınırlar
+## Limits
 
-- Karantina dizini motor veri dizini altındadır; disk dolu/izin/cross-volume taşıma
-  durumları işletim sistemi hatası olarak döner.
-- "Tüm tehditleri otomatik karantinaya al" yoktur; seçim kullanıcıdadır.
-- quarantine_* komutları ADMIN_COMMANDS yükseltme kapısında değil; karar: Named Pipe DACL + sıkı yol/doğrulama + açık UI onayı. Daha sıkı politika (yalnızca elevated) istenirse ADMIN_COMMANDS listesine eklenebilir.
-- Servis/SCM yönetimi ve yönetici yükseltme akışı bu aşamada yoktur.
+- The quarantine directory is under the engine data directory; disk-full/permission/cross-volume move cases return OS errors (cross-volume fallback is handled in later hardening where implemented).
+- There is no "automatically quarantine all threats"; selection is up to the user.
+- `quarantine_*` commands are not behind the `ADMIN_COMMANDS` elevation gate; decision: Named Pipe DACL + strict path/DB validation + explicit UI confirmation. A stricter policy (elevated-only) can be added to `ADMIN_COMMANDS` if desired.
+- Service/SCM management and admin elevation flow are out of scope for this stage.
