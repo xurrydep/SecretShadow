@@ -191,6 +191,19 @@ pub async fn run_engine(
         }
     }
 
+    // Stage 5: user-mode process/session monitor (kept alive until shutdown).
+    let _process_service = match crate::process_service::ProcessService::start(
+        Arc::clone(&db),
+        Arc::clone(analysis.risk()),
+        &config.process_monitoring,
+    ) {
+        Ok(service) => Some(service),
+        Err(e) => {
+            error!(error = %e, "process monitor could not start");
+            None
+        }
+    };
+
     let server_fut = server.run(shutdown_rx.clone());
     tokio::pin!(server_fut);
     let mut shutdown_requested = false;

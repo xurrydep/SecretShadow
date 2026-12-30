@@ -385,6 +385,66 @@ async fn engine_serves_file_analysis_commands() {
     .await;
     assert_eq!(cases["ok"], true);
 
+    // Stage 5: user-mode process/session IPC commands.
+    let process_summary = request(
+        &mut reader,
+        &mut write_client,
+        json!({"v": PROTOCOL_VERSION, "id": "p0", "command": "get_process_summary"}),
+    )
+    .await;
+    assert_eq!(process_summary["ok"], true);
+    assert!(process_summary["payload"]["processCount"].as_i64().unwrap() >= 0);
+
+    let process_list = request(
+        &mut reader,
+        &mut write_client,
+        json!({"v": PROTOCOL_VERSION, "id": "p1", "command": "list_processes", "payload": {"limit": 10}}),
+    )
+    .await;
+    assert_eq!(process_list["ok"], true);
+
+    let process_events = request(
+        &mut reader,
+        &mut write_client,
+        json!({"v": PROTOCOL_VERSION, "id": "p2", "command": "list_process_events", "payload": {"limit": 10}}),
+    )
+    .await;
+    assert_eq!(process_events["ok"], true);
+
+    let bad_proc = request(
+        &mut reader,
+        &mut write_client,
+        json!({"v": PROTOCOL_VERSION, "id": "p3", "command": "list_processes", "payload": {"bogus": 1}}),
+    )
+    .await;
+    assert_eq!(bad_proc["ok"], false);
+    assert_eq!(bad_proc["error"]["code"], "invalid_request");
+
+    // Null payload means "use defaults" for the paginated list commands.
+    let proc_no_payload = request(
+        &mut reader,
+        &mut write_client,
+        json!({"v": PROTOCOL_VERSION, "id": "p4", "command": "list_processes"}),
+    )
+    .await;
+    assert_eq!(proc_no_payload["ok"], true);
+
+    let events_no_payload = request(
+        &mut reader,
+        &mut write_client,
+        json!({"v": PROTOCOL_VERSION, "id": "p5", "command": "list_process_events"}),
+    )
+    .await;
+    assert_eq!(events_no_payload["ok"], true);
+
+    let cases_no_payload = request(
+        &mut reader,
+        &mut write_client,
+        json!({"v": PROTOCOL_VERSION, "id": "p6", "command": "list_correlation_cases"}),
+    )
+    .await;
+    assert_eq!(cases_no_payload["ok"], true);
+
     // Shutdown.
     shutdown_tx.send(true).unwrap();
     tokio::time::timeout(Duration::from_secs(10), handle)

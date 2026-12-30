@@ -23,6 +23,7 @@ ss_file_analyzer.workspace = true
 ss_file_monitor.workspace = true
 ss_correlation.workspace = true
 ss_risk.workspace = true
+ss_process.workspace = true
 
 serde.workspace = true
 serde_json.workspace = true

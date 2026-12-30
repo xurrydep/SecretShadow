@@ -370,4 +370,56 @@ public class EngineClientTests
         Assert.Equal(91, item.TotalRiskScore);
         Assert.Equal("corr.rapid_changes", Assert.Single(item.Findings).RuleId);
     }
+
+    [Fact]
+    public async Task Stage5_process_commands_deserialize_rust_shaped_json()
+    {
+        await using var server = new FakePipeServer(async (conn, line) =>
+        {
+            var id = RequestId(line);
+            var command = RequestCommand(line);
+            if (command == "get_process_summary")
+            {
+                await conn.SendRawAsync("""
+                    {"v":1,"id":"__ID__","ok":true,"payload":{"processCount":42,"activeCount":40,"sessionCount":1,"elevatedCount":3,"eventCount":7}}
+                    """.Replace("__ID__", id, StringComparison.Ordinal));
+                return;
+            }
+            if (command == "list_processes")
+            {
+                await conn.SendRawAsync("""
+                    {"v":1,"id":"__ID__","ok":true,"payload":{"total":1,"limit":25,"offset":0,"items":[{"procUid":9,"pid":4242,"ppid":1,"imagePath":"C:\\Users\\exsel\\Downloads\\kurulum.exe","integrity":"high","sessionId":1,"sessionUser":"exsel","startTime":"2026-12-30T10:00:00.000Z","elevated":true}]}}
+                    """.Replace("__ID__", id, StringComparison.Ordinal));
+                return;
+            }
+            if (command == "list_process_events")
+            {
+                await conn.SendRawAsync("""
+                    {"v":1,"id":"__ID__","ok":true,"payload":{"total":1,"limit":25,"offset":0,"items":[{"eventId":3,"procUid":9,"pid":4242,"eventType":"created","occurredAt":"2026-12-30T10:00:00.000Z","imagePath":"C:\\Users\\exsel\\Downloads\\kurulum.exe","sessionId":1,"details":{"pid":4242}}]}}
+                    """.Replace("__ID__", id, StringComparison.Ordinal));
+                return;
+            }
+            await conn.SendAsync(new { v = 1, id, ok = false, error = new { code = "unknown_command", message = command } });
+        });
+
+        await using var client = new EngineClient(server.FullPipeName);
+        await client.ConnectAsync(TestTimeout);
+
+        var summary = await client.GetProcessSummaryAsync().WaitAsync(TestTimeout);
+        Assert.Equal(42, summary.ProcessCount);
+        Assert.Equal(3, summary.ElevatedCount);
+
+        var processes = await client.ListProcessesAsync(new ProcessListRequest { Limit = 25, ActiveOnly = true })
+            .WaitAsync(TestTimeout);
+        var proc = Assert.Single(processes.Items);
+        Assert.Equal(4242, proc.Pid);
+        Assert.True(proc.Elevated);
+        Assert.Equal("exsel", proc.SessionUser);
+
+        var events = await client.ListProcessEventsAsync(new ProcessEventListRequest { EventType = "created" })
+            .WaitAsync(TestTimeout);
+        var ev = Assert.Single(events.Items);
+        Assert.Equal("created", ev.EventType);
+        Assert.Equal(4242, ev.Details.GetProperty("pid").GetInt32());
+    }
 }

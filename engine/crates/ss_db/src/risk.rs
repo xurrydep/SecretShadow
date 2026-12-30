@@ -481,7 +481,7 @@ mod tests {
     #[test]
     fn assessment_roundtrip_and_filtering_work() {
         let db = Db::open_in_memory().unwrap();
-        assert_eq!(crate::migrations::latest_version(), 3);
+        assert_eq!(crate::migrations::latest_version(), 4);
         let (file_id, analysis_id) = seed(&db);
         let factors = vec![RiskFactorRecord {
             rule_id: "risk.finding.pe.suspicious_import".to_string(),

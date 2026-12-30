@@ -6,12 +6,13 @@ Windows 10/11 için gerçek zamanlı güvenlik ve tehdit analizi platformu. Moto
 yazılmış bir Windows servisi, masaüstü arayüzü C#/.NET (WPF) ile yazılmış bir istemcidir;
 ikisi arasındaki iletişim yerel Named Pipe üzerinden JSON Lines protokolü ile yapılır.
 
-> **Durum: Aşama 4 — Korelasyon ve Açıklanabilir Risk Motoru tamamlandı.**
+> **Durum: Aşama 5 — Süreç/oturum izleme ve süreç–dosya korelasyonu tamamlandı.**
 > Statik dosya analizi ve olay güdümlü izlemenin üzerine zamansal/klasör bazlı
 > korelasyon, sınırlı ve açıklanabilir risk puanlaması (kararlı kural kimlikleri ve
-> Türkçe gerekçeler), genişletilmiş SQLite deposu (şema v3), dört yeni IPC komutu ve
-> WPF'te risk görünümü eklendi. Karantina, süreç izleme ve tam tehdit arayüzü
-> sonraki aşamalarda eklenecektir. Ayrıntılar: [Aşama 4 mimari notu](docs/architecture/stage4-correlation-risk.md).
+> Türkçe gerekçeler), genişletilmiş SQLite deposu (şema v4), dört yeni IPC komutu,
+> WPF'te risk görünümü, kullanıcı modu süreç/oturum izleme (Toolhelp32, user-mode
+> sadece) ve süreç–dosya korelasyonu eklendi. Karantina ve tam tehdit arayüzü
+> sonraki aşamalarda eklenecektir. Ayrıntılar: [Aşama 5 mimari notu](docs/architecture/stage5-process-correlation.md).
 
 ## Gereksinimler
 
@@ -52,6 +53,7 @@ SecretShadow/
 │       ├── ss_file_monitor/      notify tabanlı, debounce'lu dosya izleyici
 │       ├── ss_correlation/       zamansal/klasör bazlı açıklanabilir korelasyon
 │       ├── ss_risk/              sınırlı, açıklanabilir risk puanlaması
+│       ├── ss_process/          kullanıcı modu süreç/oturum izleme (Toolhelp32)
 │       └── ss_service/           secretshadow-engine ikilisi, komut işleyici, servis/console
 ├── desktop/                      .NET çözümü (SecretShadow.slnx)
 │   ├── src/
@@ -68,6 +70,7 @@ SecretShadow/
 │   ├── architecture/stage2-infrastructure.md
 │   ├── architecture/stage3-file-analysis.md
 │   ├── architecture/stage4-correlation-risk.md
+│   ├── architecture/stage5-process-correlation.md
 │   └── api/ipc-protocol.md
 ├── .editorconfig
 ├── .gitignore
@@ -187,6 +190,12 @@ Bilinmeyen alanlar reddedilir; aralık dışı değerler motoru başlatmaz.
     "max_archive_depth": 3,
     "max_analysis_secs": 10,
     "concurrency": 2
+  },
+  "processMonitoring": {
+    "enabled": true,
+    "poll_interval_ms": 5000,
+    "include_system": false,
+    "max_processes": 2000
   }
 }
 ```
@@ -212,6 +221,10 @@ Bilinmeyen alanlar reddedilir; aralık dışı değerler motoru başlatmaz.
 | `analysis.max_archive_depth` | 0 – 10 (varsayılan 3) |
 | `analysis.max_analysis_secs` | 1 – 300 sn (varsayılan 10) |
 | `analysis.concurrency` | 1 – 8 (varsayılan 2) |
+| `processMonitoring.enabled` | Kullanıcı modu süreç izleme açar/kapatır (varsayılan `true`) |
+| `processMonitoring.poll_interval_ms` | 1000 – 60000 (varsayılan 5000) |
+| `processMonitoring.include_system` | Sistem süreçlerini izler (varsayılan `false`) |
+| `processMonitoring.max_processes` | 100 – 10000 (varsayılan 2000) |
 
 Öncelik: komut satırı (`--data-dir`, `--config`, `--pipe`) → ortam değişkenleri
 (`SECRETSHADOW_DATA_DIR`, `SECRETSHADOW_LOG`) → `config.json` → varsayılanlar.
@@ -244,6 +257,7 @@ Bilinmeyen alanlar reddedilir; aralık dışı değerler motoru başlatmaz.
 - [Aşama 2 — Temel Altyapı Mimarisi](docs/architecture/stage2-infrastructure.md)
 - [Aşama 3 — Dosya Analiz Motoru](docs/architecture/stage3-file-analysis.md)
 - [Aşama 4 — Korelasyon ve Risk Motoru](docs/architecture/stage4-correlation-risk.md)
+- [Aşama 5 — Süreç/oturum İzleme ve Süreç–Dosya Korelasyonu](docs/architecture/stage5-process-correlation.md)
 - [IPC Protokolü v1](docs/api/ipc-protocol.md)
 
 ## Aşama Durumu
@@ -254,4 +268,5 @@ Bilinmeyen alanlar reddedilir; aralık dışı değerler motoru başlatmaz.
 | 2 | Temel altyapı | Tamamlandı |
 | 3 | Dosya izleme ve statik dosya analiz motoru | Tamamlandı |
 | 4 | Korelasyon, açıklanabilir risk ve WPF risk görünümü (bu depo) | Tamamlandı |
-| 5+ | Süreç/oturum izleme, tam arayüz, sertleştirme | Başlanmadı |
+| 5 | Süreç/oturum izleme (user-mode), süreç–dosya korelasyonu ve WPF süreç görünümü (bu depo) | Tamamlandı |
+| 5+ | Karantina, tam tehdit arayüzü, sertleştirme | Başlanmadı |

@@ -5,7 +5,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use chrono::{DateTime, SecondsFormat, Utc};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use ss_core::model::{EventPage, Severity, now_rfc3339};
 use ss_core::version::{ENGINE_VERSION, PROTOCOL_VERSION};
@@ -135,17 +135,13 @@ impl EngineHandler {
     }
 
     async fn list_events(db: Arc<Db>, payload: Value) -> Response {
-        let parsed: ListEventsPayload = if payload.is_null() {
-            ListEventsPayload::default()
-        } else {
-            match serde_json::from_value(payload) {
-                Ok(p) => p,
-                Err(e) => {
-                    return Response::error(
-                        error_codes::INVALID_REQUEST,
-                        format!("invalid list_events payload: {e}"),
-                    );
-                }
+        let parsed: ListEventsPayload = match parse_page_payload(payload) {
+            Ok(p) => p,
+            Err(e) => {
+                return Response::error(
+                    error_codes::INVALID_REQUEST,
+                    format!("invalid list_events payload: {e}"),
+                );
             }
         };
 
@@ -371,7 +367,7 @@ impl EngineHandler {
         risk: Arc<crate::risk_service::RiskService>,
         payload: Value,
     ) -> Response {
-        let parsed: RiskPagePayload = match serde_json::from_value(payload) {
+        let parsed: RiskPagePayload = match parse_page_payload(payload) {
             Ok(p) => p,
             Err(e) => {
                 return Response::error(
@@ -408,7 +404,7 @@ impl EngineHandler {
         risk: Arc<crate::risk_service::RiskService>,
         payload: Value,
     ) -> Response {
-        let parsed: RiskPagePayload = match serde_json::from_value(payload) {
+        let parsed: RiskPagePayload = match parse_page_payload(payload) {
             Ok(p) => p,
             Err(e) => {
                 return Response::error(
@@ -436,6 +432,95 @@ impl EngineHandler {
             }
             Err(e) => {
                 error!(error = %e, "list_correlation_cases: task failed");
+                Response::error(error_codes::INTERNAL_ERROR, "engine internal error")
+            }
+        }
+    }
+
+    async fn get_process_summary(db: Arc<Db>) -> Response {
+        match tokio::task::spawn_blocking(move || db.process_summary()).await {
+            Ok(Ok(summary)) => match serde_json::to_value(&summary) {
+                Ok(v) => Response::ok(v),
+                Err(e) => {
+                    error!(error = %e, "get_process_summary: serialization failed");
+                    Response::error(error_codes::INTERNAL_ERROR, "engine internal error")
+                }
+            },
+            Ok(Err(e)) => {
+                error!(error = %e, "get_process_summary: database query failed");
+                Response::error(error_codes::INTERNAL_ERROR, "database query failed")
+            }
+            Err(e) => {
+                error!(error = %e, "get_process_summary: task failed");
+                Response::error(error_codes::INTERNAL_ERROR, "engine internal error")
+            }
+        }
+    }
+
+    async fn list_processes(db: Arc<Db>, payload: Value) -> Response {
+        let parsed: ProcessListPayload = match parse_page_payload(payload) {
+            Ok(p) => p,
+            Err(e) => {
+                return Response::error(
+                    error_codes::INVALID_REQUEST,
+                    format!("invalid list_processes payload: {e}"),
+                );
+            }
+        };
+        let filter = ss_db::processes::ProcessFilter {
+            limit: parsed.limit.unwrap_or(50),
+            offset: parsed.offset.unwrap_or(0),
+            session_id: parsed.session_id,
+            active_only: parsed.active_only.unwrap_or(false),
+        };
+        match tokio::task::spawn_blocking(move || db.list_processes(&filter)).await {
+            Ok(Ok(page)) => match serde_json::to_value(&page) {
+                Ok(v) => Response::ok(v),
+                Err(e) => {
+                    error!(error = %e, "list_processes: serialization failed");
+                    Response::error(error_codes::INTERNAL_ERROR, "engine internal error")
+                }
+            },
+            Ok(Err(e)) => {
+                error!(error = %e, "list_processes: database query failed");
+                Response::error(error_codes::INTERNAL_ERROR, "database query failed")
+            }
+            Err(e) => {
+                error!(error = %e, "list_processes: task failed");
+                Response::error(error_codes::INTERNAL_ERROR, "engine internal error")
+            }
+        }
+    }
+
+    async fn list_process_events(db: Arc<Db>, payload: Value) -> Response {
+        let parsed: ProcessEventListPayload = match parse_page_payload(payload) {
+            Ok(p) => p,
+            Err(e) => {
+                return Response::error(
+                    error_codes::INVALID_REQUEST,
+                    format!("invalid list_process_events payload: {e}"),
+                );
+            }
+        };
+        let filter = ss_db::processes::ProcessEventFilter {
+            limit: parsed.limit.unwrap_or(50),
+            offset: parsed.offset.unwrap_or(0),
+            event_type: parsed.event_type,
+        };
+        match tokio::task::spawn_blocking(move || db.list_process_events(&filter)).await {
+            Ok(Ok(page)) => match serde_json::to_value(&page) {
+                Ok(v) => Response::ok(v),
+                Err(e) => {
+                    error!(error = %e, "list_process_events: serialization failed");
+                    Response::error(error_codes::INTERNAL_ERROR, "engine internal error")
+                }
+            },
+            Ok(Err(e)) => {
+                error!(error = %e, "list_process_events: database query failed");
+                Response::error(error_codes::INTERNAL_ERROR, "database query failed")
+            }
+            Err(e) => {
+                error!(error = %e, "list_process_events: task failed");
                 Response::error(error_codes::INTERNAL_ERROR, "engine internal error")
             }
         }
@@ -502,6 +587,9 @@ impl CommandHandler for EngineHandler {
                 commands::LIST_CORRELATION_CASES => {
                     Self::list_correlation_cases(risk, payload).await
                 }
+                commands::GET_PROCESS_SUMMARY => Self::get_process_summary(db).await,
+                commands::LIST_PROCESSES => Self::list_processes(db, payload).await,
+                commands::LIST_PROCESS_EVENTS => Self::list_process_events(db, payload).await,
                 other => Response::error(
                     error_codes::UNKNOWN_COMMAND,
                     format!("unknown command: {other}"),
@@ -592,6 +680,36 @@ struct RiskPagePayload {
     limit: Option<u32>,
     offset: Option<u32>,
     min_score: Option<u8>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ProcessListPayload {
+    limit: Option<u32>,
+    offset: Option<u32>,
+    session_id: Option<i64>,
+    active_only: Option<bool>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ProcessEventListPayload {
+    limit: Option<u32>,
+    offset: Option<u32>,
+    event_type: Option<String>,
+}
+
+/// Parses an optional page/filter payload. A missing (`null`) payload
+/// means "use defaults"; unknown fields are still rejected.
+fn parse_page_payload<T>(payload: Value) -> Result<T, String>
+where
+    T: DeserializeOwned + Default,
+{
+    if payload.is_null() {
+        Ok(T::default())
+    } else {
+        serde_json::from_value(payload).map_err(|e| e.to_string())
+    }
 }
 
 /// Re-exported for tests that want to assert the documented page cap.

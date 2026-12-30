@@ -55,6 +55,8 @@ pub mod categories {
     pub const ENGINE: &str = "engine";
     /// File monitoring and file analysis events.
     pub const FILE: &str = "file";
+    /// User-mode process/session lifecycle events (Stage 5).
+    pub const PROCESS: &str = "process";
 }
 
 /// A security event as stored and returned to clients.

@@ -351,6 +351,43 @@ public sealed class EngineClient : IAsyncDisposable
         return ReadPayload<CorrelationCasePage>(response, IpcProtocol.Commands.ListCorrelationCases);
     }
 
+    /// <summary>Sends <c>get_process_summary</c> and returns process/session counters.</summary>
+    public async Task<ProcessSummary> GetProcessSummaryAsync(CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync(
+            new EngineRequest { Command = IpcProtocol.Commands.GetProcessSummary },
+            cancellationToken).ConfigureAwait(false);
+        return ReadPayload<ProcessSummary>(response, IpcProtocol.Commands.GetProcessSummary);
+    }
+
+    /// <summary>Sends <c>list_processes</c> and returns one page of observed processes.</summary>
+    public async Task<ProcessPage> ListProcessesAsync(
+        ProcessListRequest? request = null,
+        CancellationToken cancellationToken = default)
+    {
+        JsonElement? payload = request is null
+            ? null
+            : JsonSerializer.SerializeToElement(request, IpcJson.Options);
+        var response = await SendAsync(
+            new EngineRequest { Command = IpcProtocol.Commands.ListProcesses, Payload = payload },
+            cancellationToken).ConfigureAwait(false);
+        return ReadPayload<ProcessPage>(response, IpcProtocol.Commands.ListProcesses);
+    }
+
+    /// <summary>Sends <c>list_process_events</c> and returns one page of lifecycle events.</summary>
+    public async Task<ProcessEventPage> ListProcessEventsAsync(
+        ProcessEventListRequest? request = null,
+        CancellationToken cancellationToken = default)
+    {
+        JsonElement? payload = request is null
+            ? null
+            : JsonSerializer.SerializeToElement(request, IpcJson.Options);
+        var response = await SendAsync(
+            new EngineRequest { Command = IpcProtocol.Commands.ListProcessEvents, Payload = payload },
+            cancellationToken).ConfigureAwait(false);
+        return ReadPayload<ProcessEventPage>(response, IpcProtocol.Commands.ListProcessEvents);
+    }
+
     /// <summary>Closes the connection and fails any pending requests.</summary>
     public async ValueTask DisposeAsync()
     {

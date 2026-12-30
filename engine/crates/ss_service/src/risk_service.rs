@@ -9,9 +9,11 @@ use std::sync::Arc;
 
 use ss_core::model::{EventPage, Severity};
 use ss_correlation::{
-    CorrelationAnalysis, CorrelationCase, CorrelationEvent, CorrelationOptions, correlate,
+    CorrelationAnalysis, CorrelationCase, CorrelationEvent, CorrelationOptions, CorrelationProcess,
+    correlate,
 };
 use ss_db::files::{FileAnalysisFilter, FileAnalysisRecord};
+use ss_db::processes::{ProcessFilter, ProcessRecord};
 use ss_db::risk::{
     CorrelationCaseFilter, CorrelationCasePage, CorrelationCaseRecord, CorrelationFindingRecord,
     NewRiskAssessment, RiskAssessmentFilter, RiskAssessmentPage, RiskAssessmentRecord,
@@ -38,7 +40,13 @@ impl RiskService {
     pub fn refresh_correlation(&self) -> ss_db::Result<Vec<CorrelationCaseRecord>> {
         let analyses = self.collect_analyses()?;
         let events = self.collect_events()?;
-        let cases = correlate(&analyses, &events, &CorrelationOptions::default());
+        let processes = self.collect_processes()?;
+        let cases = correlate(
+            &analyses,
+            &events,
+            &processes,
+            &CorrelationOptions::default(),
+        );
         let records: Vec<CorrelationCaseRecord> = cases.iter().map(to_case_record).collect();
         for case in &records {
             self.db.upsert_correlation_case(case)?;
@@ -141,6 +149,25 @@ impl RiskService {
             });
         }
         Ok(out)
+    }
+
+    fn collect_processes(&self) -> ss_db::Result<Vec<CorrelationProcess>> {
+        let page = self.db.list_processes(&ProcessFilter {
+            limit: ss_correlation::MAX_PROCESSES as u32,
+            active_only: true,
+            ..Default::default()
+        })?;
+        Ok(page
+            .items
+            .into_iter()
+            .map(|p: ProcessRecord| CorrelationProcess {
+                pid: p.pid,
+                session_id: p.session_id,
+                image_path: p.image_path,
+                start_time: p.start_time,
+                elevated: p.integrity.as_deref() == Some("high"),
+            })
+            .collect())
     }
 
     fn collect_events(&self) -> ss_db::Result<Vec<CorrelationEvent>> {

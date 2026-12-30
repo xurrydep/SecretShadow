@@ -32,6 +32,12 @@ pub mod commands {
     pub const LIST_RISK_ASSESSMENTS: &str = "list_risk_assessments";
     /// Lists correlated cases with pagination.
     pub const LIST_CORRELATION_CASES: &str = "list_correlation_cases";
+    /// Aggregate process/session counters (Stage 5).
+    pub const GET_PROCESS_SUMMARY: &str = "get_process_summary";
+    /// Lists observed user-mode processes with pagination.
+    pub const LIST_PROCESSES: &str = "list_processes";
+    /// Lists process lifecycle events with pagination.
+    pub const LIST_PROCESS_EVENTS: &str = "list_process_events";
 }
 
 /// Stable error codes returned in `Response::error.code`.

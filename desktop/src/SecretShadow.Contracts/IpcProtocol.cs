@@ -28,6 +28,9 @@ public static class IpcProtocol
         public const string GetFileRisk = "get_file_risk";
         public const string ListRiskAssessments = "list_risk_assessments";
         public const string ListCorrelationCases = "list_correlation_cases";
+        public const string GetProcessSummary = "get_process_summary";
+        public const string ListProcesses = "list_processes";
+        public const string ListProcessEvents = "list_process_events";
     }
 
     /// <summary>Stable error codes returned in <c>error.code</c>.</summary>

@@ -66,6 +66,11 @@ pub const DEFAULT_MAX_ANALYSIS_SECS: u64 = 10;
 /// Default number of analyses that may run concurrently.
 pub const DEFAULT_ANALYSIS_CONCURRENCY: usize = 2;
 
+/// Default interval between user-mode process snapshots (milliseconds).
+pub const DEFAULT_PROCESS_POLL_MS: u64 = 5000;
+/// Default maximum number of processes retained per snapshot.
+pub const DEFAULT_MAX_PROCESSES: usize = 2000;
+
 /// Root engine configuration.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -75,6 +80,48 @@ pub struct EngineConfig {
     pub logging: LoggingConfig,
     pub monitoring: MonitoringConfig,
     pub analysis: AnalysisConfig,
+    pub process_monitoring: ProcessMonitoringConfig,
+}
+
+/// User-mode process/session monitoring settings (Stage 5).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ProcessMonitoringConfig {
+    /// Enables bounded process snapshot polling.
+    pub enabled: bool,
+    /// Interval between snapshots (1000–60000 ms).
+    pub poll_interval_ms: u64,
+    /// Include system processes (PID 0/4, System, etc.).
+    pub include_system: bool,
+    /// Maximum processes retained per snapshot (100–10000).
+    pub max_processes: usize,
+}
+
+impl Default for ProcessMonitoringConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            poll_interval_ms: DEFAULT_PROCESS_POLL_MS,
+            include_system: false,
+            max_processes: DEFAULT_MAX_PROCESSES,
+        }
+    }
+}
+
+impl ProcessMonitoringConfig {
+    pub fn validate(&self) -> Result<()> {
+        if !(1000..=60_000).contains(&self.poll_interval_ms) {
+            return Err(CoreError::Config(
+                "process_monitoring.poll_interval_ms must be between 1000 and 60000".to_string(),
+            ));
+        }
+        if !(100..=10_000).contains(&self.max_processes) {
+            return Err(CoreError::Config(
+                "process_monitoring.max_processes must be between 100 and 10000".to_string(),
+            ));
+        }
+        Ok(())
+    }
 }
 
 /// Named pipe / IPC settings.
@@ -467,6 +514,7 @@ impl EngineConfig {
         self.logging.validate()?;
         self.monitoring.validate()?;
         self.analysis.validate()?;
+        self.process_monitoring.validate()?;
         Ok(())
     }
 }
@@ -811,5 +859,24 @@ mod tests {
             ..MonitoringConfig::default()
         };
         assert!(none.resolved_directories().is_empty());
+    }
+
+    #[test]
+    fn process_monitoring_bounds_are_validated() {
+        ProcessMonitoringConfig::default().validate().unwrap();
+        let mut cfg = ProcessMonitoringConfig {
+            poll_interval_ms: 999,
+            ..Default::default()
+        };
+        assert!(cfg.validate().is_err());
+        cfg.poll_interval_ms = 60_001;
+        assert!(cfg.validate().is_err());
+        cfg.poll_interval_ms = 1000;
+        cfg.max_processes = 99;
+        assert!(cfg.validate().is_err());
+        cfg.max_processes = 10_001;
+        assert!(cfg.validate().is_err());
+        cfg.max_processes = 100;
+        cfg.validate().unwrap();
     }
 }

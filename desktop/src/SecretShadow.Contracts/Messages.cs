@@ -369,3 +369,79 @@ public sealed class CorrelationCasePage
     public int Offset { get; init; }
     public List<CorrelationCase> Items { get; init; } = [];
 }
+
+// ---------------------------------------------------------------------------
+// Stage 5 user-mode process/session DTOs
+// ---------------------------------------------------------------------------
+
+/// <summary>Payload of the <c>list_processes</c> command.</summary>
+public sealed class ProcessListRequest
+{
+    public int? Limit { get; init; }
+    public int? Offset { get; init; }
+    public long? SessionId { get; init; }
+    public bool? ActiveOnly { get; init; }
+}
+
+/// <summary>Payload of the <c>list_process_events</c> command.</summary>
+public sealed class ProcessEventListRequest
+{
+    public int? Limit { get; init; }
+    public int? Offset { get; init; }
+    public string? EventType { get; init; }
+}
+
+/// <summary>Metadata for one observed user-mode process.</summary>
+public sealed class ProcessInfo
+{
+    public int Pid { get; init; }
+    public int? Ppid { get; init; }
+    public string? ImagePath { get; init; }
+    public string? UserSid { get; init; }
+    public string? Integrity { get; init; }
+    public long? SessionId { get; init; }
+    public string? SessionUser { get; init; }
+    public string StartTime { get; init; } = "";
+    public bool Elevated { get; init; }
+}
+
+/// <summary>Aggregate process/session counters (get_process_summary response).</summary>
+public sealed class ProcessSummary
+{
+    public long ProcessCount { get; init; }
+    public long ActiveCount { get; init; }
+    public long SessionCount { get; init; }
+    public long ElevatedCount { get; init; }
+    public long EventCount { get; init; }
+}
+
+/// <summary>Paginated process list (list_processes response).</summary>
+public sealed class ProcessPage
+{
+    public long Total { get; init; }
+    public int Limit { get; init; }
+    public int Offset { get; init; }
+    public List<ProcessInfo> Items { get; init; } = [];
+}
+
+/// <summary>A stored process lifecycle event.</summary>
+public sealed class ProcessEventRecord
+{
+    public long EventId { get; init; }
+    public long ProcUid { get; init; }
+    public int Pid { get; init; }
+    public string EventType { get; init; } = "";
+    public string OccurredAt { get; init; } = "";
+    public string? ImagePath { get; init; }
+    public long? SessionId { get; init; }
+    public JsonElement Details { get; init; }
+}
+
+/// <summary>Paginated process events (list_process_events response).</summary>
+public sealed class ProcessEventPage
+{
+    public long Total { get; init; }
+    public int Limit { get; init; }
+    public int Offset { get; init; }
+    public List<ProcessEventRecord> Items { get; init; } = [];
+}

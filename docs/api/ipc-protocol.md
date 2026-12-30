@@ -368,7 +368,8 @@ kötü amaçlı yazılım hükmü değildir.
 
 ### 3.9 `list_risk_assessments`
 
-Risk değerlendirmelerini en yeniden eskiye sayfalar.
+Risk değerlendirmelerini en yeniden eskiye sayfalar. İstek gövdesi opsiyoneldir
+(eksik/`null` → varsayılan sayfa).
 
 | Alan | Tip | Varsayılan | Kural |
 | --- | --- | --- | --- |
@@ -381,12 +382,67 @@ Yanıt gövdesi: `{total, limit, offset, items}`; her öğe `RiskAssessment` şe
 ### 3.10 `list_correlation_cases`
 
 Korelasyon vakalarını en yüksek risk puanından başlayarak sayfalar. İstek gövdesi
-`list_risk_assessments` ile aynıdır (`minScore` vakanın `totalRiskScore` değerine uygulanır).
+`list_risk_assessments` ile aynıdır (`minScore` vakanın `totalRiskScore` değerine
+uygulanır; istek gövdesi opsiyoneldir).
 
 Yanıt gövdesi: `{total, limit, offset, items}`; her öğe:
 `{caseId, canonicalPath, fileName, firstSeenAt, lastSeenAt, eventCount, analysisCount,
 riskBonus, totalRiskScore, ruleIds, findings}` (`findings` öğeleri
 `{ruleId, severity, title, explanation, evidence?}`).
+
+### 3.11 `get_process_summary`
+
+Kullanıcı modu süreç/oturum özetleri (Aşama 5). Gövde yoktur.
+
+Yanıt gövdesi:
+
+```json
+{
+  "processCount": 3,
+  "activeCount": 2,
+  "sessionCount": 1,
+  "elevatedCount": 1,
+  "eventCount": 4
+}
+```
+
+| Alan | Tip | Açıklama |
+| --- | --- | --- |
+| `processCount` | sayı | Kayıtlı süreç sayısı |
+| `activeCount` | sayı | `endTime` olmayan (hâlâ çalışan) süreç sayısı |
+| `sessionCount` | sayı | Etkileşimli oturum sayısı (`ProcessIdToSessionId`) |
+| `elevatedCount` | sayı | Yükseltilmiş (Integrity `high`) süreç sayısı |
+| `eventCount` | sayı | Kayıt edilmiş süreç yaşam olay sayısı |
+
+### 3.12 `list_processes`
+
+Gözlemlenen süreçleri sayfalar. İstek gövdesi opsiyoneldir:
+`{limit, offset, sessionId, activeOnly}`.
+
+| Alan | Tip | Varsayılan | Kural |
+| --- | --- | --- | --- |
+| `limit` | sayı | 50 | `0` → 50; üst sınır 2000 |
+| `offset` | sayı | 0 | Üst sınır 1.000.000 |
+| `sessionId` | sayı | yok | Eşleşen oturum filtresi |
+| `activeOnly` | bool | `false` | Sadece `endTime` boş olan süreçler |
+
+Yanıt gövdesi: `{total, limit, offset, items}`; her öğe `ProcessRecord`:
+`{procUid, pid, ppid, imagePath, userSid, integrity, sessionId, sessionUser,
+startTime, endTime, seenAt}`.
+
+### 3.13 `list_process_events`
+
+Süreç yaşam olaylarını (created/exited) sayfalar. İstek gövdesi
+opsiyoneldir: `{limit, offset, eventType}`.
+
+| Alan | Tip | Varsayılan | Kural |
+| --- | --- | --- | --- |
+| `limit` | sayı | 50 | `0` → 50; üst sınır 2000 |
+| `offset` | sayı | 0 | Üst sınır 1.000.000 |
+| `eventType` | dize | yok | `created` veya `exited` |
+
+Yanıt gövdesi: `{total, limit, offset, items}`; her öğe `ProcessEventRecord`:
+`{eventId, procUid, pid, eventType, occurredAt, imagePath, sessionId, details}`.
 
 ## 4. Sunucudan İstemciye Olaylar (Ayrılmış)
 
@@ -451,6 +507,9 @@ akış eklendiğinde `event` adları ve `topic` değerleri bu belgede tanımlana
 | `get_file_risk` | `EngineClient.GetFileRiskAsync(GetFileRiskRequest)` → `RiskAssessment` |
 | `list_risk_assessments` | `EngineClient.ListRiskAssessmentsAsync(RiskPageRequest)` → `RiskAssessmentPage` |
 | `list_correlation_cases` | `EngineClient.ListCorrelationCasesAsync(RiskPageRequest)` → `CorrelationCasePage` |
+| `get_process_summary` | `EngineClient.GetProcessSummaryAsync()` → `ProcessSummary` |
+| `list_processes` | `EngineClient.ListProcessesAsync(ProcessListRequest)` → `ProcessPage` |
+| `list_process_events` | `EngineClient.ListProcessEventsAsync(ProcessEventListRequest)` → `ProcessEventPage` |
 | Bulgu / karma / imza | `Finding`, `FileHashes`, `SignatureInfo`, `FileHashRecord`, `StoredSignature` |
 | Risk / korelasyon | `RiskFactor`, `CorrelationFinding`, `RiskAssessment`, `CorrelationCase` |
 | Bağlantı kopması | `EngineConnectionException` |

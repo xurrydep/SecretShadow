@@ -1033,6 +1033,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "ss_process"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "serde",
+ "serde_json",
+ "ss_core",
+ "tempfile",
+ "thiserror",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "ss_risk"
 version = "0.1.0"
 dependencies = [
@@ -1066,6 +1079,7 @@ dependencies = [
  "ss_file_analyzer",
  "ss_file_monitor",
  "ss_ipc",
+ "ss_process",
  "ss_risk",
  "tempfile",
  "thiserror",

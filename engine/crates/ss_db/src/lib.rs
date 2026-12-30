@@ -10,6 +10,7 @@
 pub mod error;
 pub mod files;
 pub mod migrations;
+pub mod processes;
 pub mod risk;
 pub mod store;
 

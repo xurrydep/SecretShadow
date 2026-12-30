@@ -18,6 +18,8 @@ use ss_core::model::Severity;
 pub const MAX_ANALYSES: usize = 2000;
 /// Maximum events considered in one correlation run.
 pub const MAX_EVENTS: usize = 5000;
+/// Maximum processes considered in one correlation run.
+pub const MAX_PROCESSES: usize = 2000;
 /// Maximum cases returned by one correlation run.
 pub const MAX_CASES: usize = 100;
 /// Default correlation window in seconds.
@@ -51,6 +53,17 @@ pub struct CorrelationAnalysis {
     pub max_severity: Severity,
     pub risk_score: u8,
     pub findings: Vec<Finding>,
+}
+
+/// A process observed by the Stage 5 user-mode monitor.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CorrelationProcess {
+    pub pid: u32,
+    pub session_id: Option<i64>,
+    pub image_path: Option<String>,
+    pub start_time: String,
+    pub elevated: bool,
 }
 
 /// One explainable correlation indicator.
@@ -145,11 +158,24 @@ const R_SUSPICIOUS_BUNDLE: RuleSpec = RuleSpec {
     title: "Aynı klasörde çoklu riskli dosya yoğunluğu",
     explanation: "Aynı klasörde kısa süre içinde birden çok dosya orta ve üzeri risk puanı aldı. Toplu indirme/ayıştırma gibi meşru nedenler de olabilir; bağlamla değerlendirilmelidir.",
 };
+const R_PROCESS_EXECUTED_FILE: RuleSpec = RuleSpec {
+    rule_id: "corr.process_executed_analyzed_file",
+    severity: Severity::Medium,
+    title: "Analiz edilen dosya bir süreç görüntüsü olarak gözlendi",
+    explanation: "Kullanıcı modu süreç anlık görüntüsünde, daha önce analiz edilmiş bir dosyanın yolu çalışan süreç görüntüsü olarak görüldü. Bu zamansal/yol eşleşmesidir; dosyanın o süreç tarafından başlatıldığını kanıtlamaz.",
+};
+const R_PROCESS_USER_WRITABLE_IMAGE: RuleSpec = RuleSpec {
+    rule_id: "corr.process_user_writable_image",
+    severity: Severity::High,
+    title: "Kullanıcı yazılabilir konumdan çalışan süreç görüntüsü",
+    explanation: "Çalışan bir sürecin görüntü yolu İndirilenler/Masaüstü/Geçici/AppData/Public gibi kullanıcı yazılabilir bir klasörde ve aynı dosya orta ve üzeri risk puanı almış. Kaynağın doğrulanması önerilir.",
+};
 
-/// Correlates bounded analyses and events into ordered, explainable cases.
+/// Correlates bounded analyses, file events and processes into explainable cases.
 pub fn correlate(
     analyses: &[CorrelationAnalysis],
     events: &[CorrelationEvent],
+    processes: &[CorrelationProcess],
     options: &CorrelationOptions,
 ) -> Vec<CorrelationCase> {
     let window = options.window_secs.max(1);
@@ -216,6 +242,43 @@ pub fn correlate(
         });
         if has_disguise && is_exec {
             bucket.add(R_DOUBLE_EXT_EXEC, 10, None);
+        }
+    }
+
+    // Process-file correlation (user-mode process snapshots vs. file analyses).
+    let mut analyses_by_path: BTreeMap<String, &CorrelationAnalysis> = BTreeMap::new();
+    for a in analyses.iter().take(MAX_ANALYSES) {
+        analyses_by_path.insert(normalize_path(&a.canonical_path), a);
+    }
+    for proc in processes.iter().take(MAX_PROCESSES) {
+        let Some(path) = proc.image_path.as_deref() else {
+            continue;
+        };
+        let key = normalize_path(path);
+        let Some(analysis) = analyses_by_path.get(&key) else {
+            continue;
+        };
+        let close = times_close(
+            parse_ts(&proc.start_time),
+            parse_ts(&analysis.analyzed_at),
+            window,
+        );
+        if !close {
+            continue;
+        }
+        if let Some(bucket) = buckets.get_mut(&key) {
+            bucket.add(
+                R_PROCESS_EXECUTED_FILE,
+                10,
+                Some(format!("PID {} / oturum {:?}", proc.pid, proc.session_id)),
+            );
+            if is_user_writable(path) && analysis.risk_score >= 25 {
+                bucket.add(
+                    R_PROCESS_USER_WRITABLE_IMAGE,
+                    15,
+                    Some(format!("PID {}", proc.pid)),
+                );
+            }
         }
     }
 
@@ -503,6 +566,19 @@ fn is_archive_analysis(analysis: &CorrelationAnalysis) -> bool {
         .any(|f| f.rule_id.starts_with("archive."))
 }
 
+fn is_user_writable(path: &str) -> bool {
+    let lower = path.to_ascii_lowercase();
+    [
+        "\\downloads\\",
+        "\\desktop\\",
+        "\\temp\\",
+        "\\appdata\\",
+        "\\public\\",
+    ]
+    .iter()
+    .any(|needle| lower.contains(needle))
+}
+
 fn fnv1a64(bytes: &[u8]) -> u64 {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for &b in bytes {
@@ -568,7 +644,7 @@ mod tests {
             event("2026-12-30T10:00:10.000Z", path),
             event("2026-12-30T10:00:20.000Z", path),
         ];
-        let cases = correlate(&[], &events, &CorrelationOptions::default());
+        let cases = correlate(&[], &events, &[], &CorrelationOptions::default());
         assert_eq!(cases.len(), 1);
         assert!(cases[0].rule_ids.iter().any(|r| r == "corr.rapid_changes"));
         assert_eq!(cases[0].event_count, 3);
@@ -594,7 +670,7 @@ mod tests {
             60,
             vec![finding("document.vba_macro", Severity::High)],
         );
-        let cases = correlate(&[a, b], &[], &CorrelationOptions::default());
+        let cases = correlate(&[a, b], &[], &[], &CorrelationOptions::default());
         assert_eq!(cases.len(), 1);
         assert!(
             cases[0]
@@ -625,7 +701,7 @@ mod tests {
             25,
             vec![],
         );
-        let cases = correlate(&[zip, exe], &[], &CorrelationOptions::default());
+        let cases = correlate(&[zip, exe], &[], &[], &CorrelationOptions::default());
         let exe_case = cases
             .iter()
             .find(|c| c.file_name.contains("kurulum.exe"))
@@ -666,7 +742,7 @@ mod tests {
             35,
             vec![],
         );
-        let cases = correlate(&[enc, b, c], &[], &CorrelationOptions::default());
+        let cases = correlate(&[enc, b, c], &[], &[], &CorrelationOptions::default());
         assert_eq!(cases.len(), 3);
         assert!(
             cases
@@ -686,11 +762,12 @@ mod tests {
         let analyses: Vec<_> = (0..10)
             .map(|i| analysis(i, path, "2026-12-30T10:00:00.000Z", "text", 10, vec![]))
             .collect();
-        let a = correlate(&analyses, &[], &CorrelationOptions::default());
-        let b = correlate(&analyses, &[], &CorrelationOptions::default());
+        let a = correlate(&analyses, &[], &[], &CorrelationOptions::default());
+        let b = correlate(&analyses, &[], &[], &CorrelationOptions::default());
         assert_eq!(a, b);
         let limited = correlate(
             &analyses,
+            &[],
             &[],
             &CorrelationOptions {
                 max_cases: 1,
@@ -698,5 +775,41 @@ mod tests {
             },
         );
         assert_eq!(limited.len(), 1);
+    }
+
+    #[test]
+    fn process_image_matching_an_analyzed_file_adds_explainable_rules() {
+        let path = r"C:\Users\exsel\Downloads\kurulum.exe";
+        let a = analysis(
+            1,
+            path,
+            "2026-12-30T10:00:00.000Z",
+            "pe",
+            40,
+            vec![finding("file.extension_mismatch", Severity::Medium)],
+        );
+        let proc = CorrelationProcess {
+            pid: 8123,
+            session_id: Some(1),
+            image_path: Some(path.to_string()),
+            start_time: "2026-12-30T10:00:20.000Z".to_string(),
+            elevated: false,
+        };
+        let cases = correlate(&[a], &[], &[proc], &CorrelationOptions::default());
+        assert_eq!(cases.len(), 1);
+        assert!(
+            cases[0]
+                .rule_ids
+                .iter()
+                .any(|r| r == "corr.process_executed_analyzed_file")
+        );
+        assert!(
+            cases[0]
+                .rule_ids
+                .iter()
+                .any(|r| r == "corr.process_user_writable_image")
+        );
+        assert_eq!(cases[0].risk_bonus, 35);
+        assert_eq!(cases[0].total_risk_score, 75);
     }
 }

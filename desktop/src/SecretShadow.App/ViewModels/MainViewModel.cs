@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Text.Json;
 using System.IO;
 using System.Windows.Media;
 using SecretShadow.Client;
@@ -28,9 +29,20 @@ public sealed class RiskRow
     public string ToolTip { get; init; } = "";
 }
 
+/// <summary>Display row for one user-mode process lifecycle event.</summary>
+public sealed class ProcessEventRow
+{
+    public string Time { get; init; } = "";
+    public string EventType { get; init; } = "";
+    public string Pid { get; init; } = "";
+    public string Session { get; init; } = "";
+    public string ImagePath { get; init; } = "";
+    public string ToolTip { get; init; } = "";
+}
+
 /// <summary>
 /// Engine shell view model: connects to the engine pipe and shows engine
-/// status, explainable risk assessments, correlation counts and recent events.
+/// status, explainable risk assessments, process/session counts and recent events.
 /// </summary>
 public sealed class MainViewModel : ObservableObject, IAsyncDisposable
 {
@@ -59,6 +71,11 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
     private string _assessmentCount = "—";
     private string _caseCount = "—";
     private string _riskSummaryText = "Henüz risk verisi yok.";
+    private string _activeProcesses = "—";
+    private string _sessionCount = "—";
+    private string _elevatedProcesses = "—";
+    private string _processEventCount = "—";
+    private string _processSummaryText = "Henüz süreç verisi yok.";
     private string _errorMessage = "";
 
     public MainViewModel(string? pipeOverride = null, string serviceName = "SecretShadowEngine")
@@ -72,6 +89,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
 
     public ObservableCollection<EventRow> Events { get; } = [];
     public ObservableCollection<RiskRow> RiskRows { get; } = [];
+    public ObservableCollection<ProcessEventRow> ProcessRows { get; } = [];
 
     public bool IsBusy
     {
@@ -189,6 +207,36 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
         private set => SetProperty(ref _riskSummaryText, value);
     }
 
+    public string ActiveProcesses
+    {
+        get => _activeProcesses;
+        private set => SetProperty(ref _activeProcesses, value);
+    }
+
+    public string SessionCount
+    {
+        get => _sessionCount;
+        private set => SetProperty(ref _sessionCount, value);
+    }
+
+    public string ElevatedProcesses
+    {
+        get => _elevatedProcesses;
+        private set => SetProperty(ref _elevatedProcesses, value);
+    }
+
+    public string ProcessEventCount
+    {
+        get => _processEventCount;
+        private set => SetProperty(ref _processEventCount, value);
+    }
+
+    public string ProcessSummaryText
+    {
+        get => _processSummaryText;
+        private set => SetProperty(ref _processSummaryText, value);
+    }
+
     public string ErrorMessage
     {
         get => _errorMessage;
@@ -231,6 +279,19 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
                 catch (EngineRemoteException)
                 {
                     ApplyRiskUnavailable();
+                }
+
+                try
+                {
+                    var procSummary = await _client.GetProcessSummaryAsync().ConfigureAwait(true);
+                    var procEvents = await _client
+                        .ListProcessEventsAsync(new ProcessEventListRequest { Limit = 12 })
+                        .ConfigureAwait(true);
+                    ApplyProcess(procSummary, procEvents);
+                }
+                catch (EngineRemoteException)
+                {
+                    ApplyProcessUnavailable();
                 }
 
                 IsConnected = true;
@@ -352,6 +413,43 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
         CaseCount = "—";
         RiskSummaryText = "Bu motor sürümü risk komutlarını desteklemiyor.";
         RiskRows.Clear();
+    }
+
+    private void ApplyProcess(ProcessSummary summary, ProcessEventPage page)
+    {
+        ActiveProcesses = summary.ActiveCount.ToString("N0", CultureInfo.InvariantCulture);
+        SessionCount = summary.SessionCount.ToString("N0", CultureInfo.InvariantCulture);
+        ElevatedProcesses = summary.ElevatedCount.ToString("N0", CultureInfo.InvariantCulture);
+        ProcessEventCount = summary.EventCount.ToString("N0", CultureInfo.InvariantCulture);
+        ProcessSummaryText = summary.EventCount == 0
+            ? $"{summary.ActiveCount} aktif süreç izleniyor; henüz süreç olayı yok (kullanıcı modu yoklama)."
+            : $"{summary.ProcessCount} kayıtlı süreç, {summary.EventCount} olay — en yeni {page.Items.Count} olay listeleniyor.";
+
+        ProcessRows.Clear();
+        foreach (var item in page.Items)
+        {
+            ProcessRows.Add(new ProcessEventRow
+            {
+                Time = FormatTimestamp(item.OccurredAt),
+                EventType = item.EventType,
+                Pid = item.Pid.ToString(CultureInfo.InvariantCulture),
+                Session = item.SessionId?.ToString(CultureInfo.InvariantCulture) ?? "—",
+                ImagePath = item.ImagePath ?? "—",
+                ToolTip = item.Details.ValueKind == JsonValueKind.Object
+                    ? item.Details.GetRawText()
+                    : item.EventType,
+            });
+        }
+    }
+
+    private void ApplyProcessUnavailable()
+    {
+        ActiveProcesses = "—";
+        SessionCount = "—";
+        ElevatedProcesses = "—";
+        ProcessEventCount = "—";
+        ProcessSummaryText = "Bu motor sürümü süreç komutlarını desteklemiyor.";
+        ProcessRows.Clear();
     }
 
     private void ApplyDisconnected()
