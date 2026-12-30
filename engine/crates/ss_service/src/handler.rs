@@ -1,4 +1,4 @@
-//! IPC command handler: implements `ping`, `get_status` and `list_events`.
+//! IPC command handler: lifecycle, events, file analysis and Stage 4 risk/correlation.
 
 use std::future::Future;
 use std::pin::Pin;
@@ -31,6 +31,7 @@ pub struct EngineHandler {
     db: Arc<Db>,
     stats: Arc<ConnectionStats>,
     analysis: Arc<crate::analysis_service::AnalysisService>,
+    risk: Arc<crate::risk_service::RiskService>,
     started_at: DateTime<Utc>,
     pipe_name: String,
     mode: &'static str,
@@ -42,6 +43,7 @@ impl EngineHandler {
         db: Arc<Db>,
         stats: Arc<ConnectionStats>,
         analysis: Arc<crate::analysis_service::AnalysisService>,
+        risk: Arc<crate::risk_service::RiskService>,
         pipe_name: String,
         mode: &'static str,
         engine_version: &'static str,
@@ -50,6 +52,7 @@ impl EngineHandler {
             db,
             stats,
             analysis,
+            risk,
             started_at: Utc::now(),
             pipe_name,
             mode,
@@ -299,6 +302,144 @@ impl EngineHandler {
             }
         }
     }
+
+    async fn get_risk_summary(risk: Arc<crate::risk_service::RiskService>) -> Response {
+        match tokio::task::spawn_blocking(move || risk.summary()).await {
+            Ok(Ok(summary)) => match serde_json::to_value(&summary) {
+                Ok(v) => Response::ok(v),
+                Err(e) => {
+                    error!(error = %e, "get_risk_summary: serialization failed");
+                    Response::error(error_codes::INTERNAL_ERROR, "engine internal error")
+                }
+            },
+            Ok(Err(e)) => {
+                error!(error = %e, "get_risk_summary: database query failed");
+                Response::error(error_codes::INTERNAL_ERROR, "database query failed")
+            }
+            Err(e) => {
+                error!(error = %e, "get_risk_summary: task failed");
+                Response::error(error_codes::INTERNAL_ERROR, "engine internal error")
+            }
+        }
+    }
+
+    async fn get_file_risk(
+        risk: Arc<crate::risk_service::RiskService>,
+        payload: Value,
+    ) -> Response {
+        let parsed: GetFileRiskPayload = match serde_json::from_value(payload) {
+            Ok(p) => p,
+            Err(e) => {
+                return Response::error(
+                    error_codes::INVALID_REQUEST,
+                    format!("invalid get_file_risk payload: {e}"),
+                );
+            }
+        };
+        if parsed.analysis_id.is_none() && parsed.path.is_none() {
+            return Response::error(
+                error_codes::INVALID_REQUEST,
+                "analysisId or path is required",
+            );
+        }
+        let path = parsed.path.clone();
+        let result = tokio::task::spawn_blocking(move || {
+            risk.get_file_risk(parsed.analysis_id, path.as_deref())
+        })
+        .await;
+        match result {
+            Ok(Ok(Some(record))) => match serde_json::to_value(&record) {
+                Ok(v) => Response::ok(v),
+                Err(e) => {
+                    error!(error = %e, "get_file_risk: serialization failed");
+                    Response::error(error_codes::INTERNAL_ERROR, "engine internal error")
+                }
+            },
+            Ok(Ok(None)) => Response::error(error_codes::NOT_FOUND, "risk assessment not found"),
+            Ok(Err(e)) => {
+                error!(error = %e, "get_file_risk: database query failed");
+                Response::error(error_codes::INTERNAL_ERROR, "database query failed")
+            }
+            Err(e) => {
+                error!(error = %e, "get_file_risk: task failed");
+                Response::error(error_codes::INTERNAL_ERROR, "engine internal error")
+            }
+        }
+    }
+
+    async fn list_risk_assessments(
+        risk: Arc<crate::risk_service::RiskService>,
+        payload: Value,
+    ) -> Response {
+        let parsed: RiskPagePayload = match serde_json::from_value(payload) {
+            Ok(p) => p,
+            Err(e) => {
+                return Response::error(
+                    error_codes::INVALID_REQUEST,
+                    format!("invalid list_risk_assessments payload: {e}"),
+                );
+            }
+        };
+        let filter = ss_db::risk::RiskAssessmentFilter {
+            limit: parsed.limit.unwrap_or(50),
+            offset: parsed.offset.unwrap_or(0),
+            min_score: parsed.min_score,
+        };
+        match tokio::task::spawn_blocking(move || risk.list_assessments(&filter)).await {
+            Ok(Ok(page)) => match serde_json::to_value(&page) {
+                Ok(v) => Response::ok(v),
+                Err(e) => {
+                    error!(error = %e, "list_risk_assessments: serialization failed");
+                    Response::error(error_codes::INTERNAL_ERROR, "engine internal error")
+                }
+            },
+            Ok(Err(e)) => {
+                error!(error = %e, "list_risk_assessments: database query failed");
+                Response::error(error_codes::INTERNAL_ERROR, "database query failed")
+            }
+            Err(e) => {
+                error!(error = %e, "list_risk_assessments: task failed");
+                Response::error(error_codes::INTERNAL_ERROR, "engine internal error")
+            }
+        }
+    }
+
+    async fn list_correlation_cases(
+        risk: Arc<crate::risk_service::RiskService>,
+        payload: Value,
+    ) -> Response {
+        let parsed: RiskPagePayload = match serde_json::from_value(payload) {
+            Ok(p) => p,
+            Err(e) => {
+                return Response::error(
+                    error_codes::INVALID_REQUEST,
+                    format!("invalid list_correlation_cases payload: {e}"),
+                );
+            }
+        };
+        let filter = ss_db::risk::CorrelationCaseFilter {
+            limit: parsed.limit.unwrap_or(50),
+            offset: parsed.offset.unwrap_or(0),
+            min_score: parsed.min_score,
+        };
+        match tokio::task::spawn_blocking(move || risk.list_cases(&filter)).await {
+            Ok(Ok(page)) => match serde_json::to_value(&page) {
+                Ok(v) => Response::ok(v),
+                Err(e) => {
+                    error!(error = %e, "list_correlation_cases: serialization failed");
+                    Response::error(error_codes::INTERNAL_ERROR, "engine internal error")
+                }
+            },
+            Ok(Err(e)) => {
+                error!(error = %e, "list_correlation_cases: database query failed");
+                Response::error(error_codes::INTERNAL_ERROR, "database query failed")
+            }
+            Err(e) => {
+                error!(error = %e, "list_correlation_cases: task failed");
+                Response::error(error_codes::INTERNAL_ERROR, "engine internal error")
+            }
+        }
+    }
 }
 
 /// True when `path` is an absolute local path (drive letter or drive-relative
@@ -333,6 +474,7 @@ impl CommandHandler for EngineHandler {
         let db = Arc::clone(&self.db);
         let stats = Arc::clone(&self.stats);
         let analysis = Arc::clone(&self.analysis);
+        let risk = Arc::clone(&self.risk);
         let started_at = self.started_at;
         let pipe_name = self.pipe_name.clone();
         let mode = self.mode;
@@ -354,6 +496,12 @@ impl CommandHandler for EngineHandler {
                 commands::ANALYZE_PATH => Self::analyze_path(analysis, payload).await,
                 commands::GET_FILE_ANALYSIS => Self::get_file_analysis(db, payload).await,
                 commands::LIST_FILE_ANALYSES => Self::list_file_analyses(db, payload).await,
+                commands::GET_RISK_SUMMARY => Self::get_risk_summary(risk).await,
+                commands::GET_FILE_RISK => Self::get_file_risk(risk, payload).await,
+                commands::LIST_RISK_ASSESSMENTS => Self::list_risk_assessments(risk, payload).await,
+                commands::LIST_CORRELATION_CASES => {
+                    Self::list_correlation_cases(risk, payload).await
+                }
                 other => Response::error(
                     error_codes::UNKNOWN_COMMAND,
                     format!("unknown command: {other}"),
@@ -429,6 +577,21 @@ struct ListFileAnalysesPayload {
     limit: Option<u32>,
     offset: Option<u32>,
     min_severity: Option<Severity>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct GetFileRiskPayload {
+    analysis_id: Option<i64>,
+    path: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RiskPagePayload {
+    limit: Option<u32>,
+    offset: Option<u32>,
+    min_score: Option<u8>,
 }
 
 /// Re-exported for tests that want to assert the documented page cap.

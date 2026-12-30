@@ -24,6 +24,14 @@ pub mod commands {
     pub const GET_FILE_ANALYSIS: &str = "get_file_analysis";
     /// Lists stored file analyses with pagination.
     pub const LIST_FILE_ANALYSES: &str = "list_file_analyses";
+    /// Aggregate explainable risk counters.
+    pub const GET_RISK_SUMMARY: &str = "get_risk_summary";
+    /// Latest risk assessment for a file (by analysis id or canonical path).
+    pub const GET_FILE_RISK: &str = "get_file_risk";
+    /// Lists stored risk assessments with pagination.
+    pub const LIST_RISK_ASSESSMENTS: &str = "list_risk_assessments";
+    /// Lists correlated cases with pagination.
+    pub const LIST_CORRELATION_CASES: &str = "list_correlation_cases";
 }
 
 /// Stable error codes returned in `Response::error.code`.

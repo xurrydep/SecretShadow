@@ -337,6 +337,54 @@ async fn engine_serves_file_analysis_commands() {
     assert_eq!(item["fileName"], "hello.txt");
     assert_eq!(item["maxSeverity"], "info");
 
+    // Stage 4: risk summary, per-file risk, assessments and correlation cases.
+    let risk_summary = request(
+        &mut reader,
+        &mut write_client,
+        json!({"v": PROTOCOL_VERSION, "id": "r0", "command": "get_risk_summary"}),
+    )
+    .await;
+    assert_eq!(risk_summary["ok"], true);
+    assert_eq!(risk_summary["payload"]["assessmentCount"], 1);
+    assert_eq!(risk_summary["payload"]["maxScore"], 0);
+
+    let file_risk = request(
+        &mut reader,
+        &mut write_client,
+        json!({"v": PROTOCOL_VERSION, "id": "r1", "command": "get_file_risk", "payload": {"path": abs_str}}),
+    )
+    .await;
+    assert_eq!(file_risk["ok"], true);
+    assert_eq!(file_risk["payload"]["fileName"], "hello.txt");
+    assert_eq!(file_risk["payload"]["score"], 0);
+    assert_eq!(file_risk["payload"]["level"], "info");
+
+    let missing_risk = request(
+        &mut reader,
+        &mut write_client,
+        json!({"v": PROTOCOL_VERSION, "id": "r2", "command": "get_file_risk", "payload": {"path": r"C:\definitely\not\here.txt"}}),
+    )
+    .await;
+    assert_eq!(missing_risk["ok"], false);
+    assert_eq!(missing_risk["error"]["code"], "not_found");
+
+    let assessments = request(
+        &mut reader,
+        &mut write_client,
+        json!({"v": PROTOCOL_VERSION, "id": "r3", "command": "list_risk_assessments", "payload": {}}),
+    )
+    .await;
+    assert_eq!(assessments["ok"], true);
+    assert_eq!(assessments["payload"]["total"], 1);
+
+    let cases = request(
+        &mut reader,
+        &mut write_client,
+        json!({"v": PROTOCOL_VERSION, "id": "r4", "command": "list_correlation_cases", "payload": {}}),
+    )
+    .await;
+    assert_eq!(cases["ok"], true);
+
     // Shutdown.
     shutdown_tx.send(true).unwrap();
     tokio::time::timeout(Duration::from_secs(10), handle)

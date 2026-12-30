@@ -6,5 +6,6 @@
 pub mod analysis_service;
 pub mod cli;
 pub mod handler;
+pub mod risk_service;
 pub mod runtime;
 pub mod service;

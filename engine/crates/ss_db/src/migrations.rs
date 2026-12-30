@@ -28,6 +28,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "stage3_file_analysis",
         sql: include_str!("../migrations/0002_stage3_file_analysis.sql"),
     },
+    Migration {
+        version: 3,
+        name: "stage4_risk",
+        sql: include_str!("../migrations/0003_stage4_risk.sql"),
+    },
 ];
 
 /// Highest migration version known to this build.

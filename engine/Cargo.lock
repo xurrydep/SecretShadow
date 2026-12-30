@@ -916,6 +916,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ss_correlation"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "serde",
+ "serde_json",
+ "ss_core",
+]
+
+[[package]]
 name = "ss_db"
 version = "0.1.0"
 dependencies = [
@@ -1023,6 +1033,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ss_risk"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "ss_core",
+ "ss_db",
+ "ss_magic",
+]
+
+[[package]]
 name = "ss_scripts"
 version = "0.1.0"
 dependencies = [
@@ -1040,10 +1061,12 @@ dependencies = [
  "serde",
  "serde_json",
  "ss_core",
+ "ss_correlation",
  "ss_db",
  "ss_file_analyzer",
  "ss_file_monitor",
  "ss_ipc",
+ "ss_risk",
  "tempfile",
  "thiserror",
  "tokio",

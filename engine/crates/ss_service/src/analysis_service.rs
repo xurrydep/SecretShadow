@@ -13,8 +13,10 @@ use std::sync::Arc;
 
 use serde_json::json;
 use ss_core::model::{NewEvent, categories, now_rfc3339};
-use ss_db::files::{NewFileAnalysis, NewFileHash};
+use ss_db::files::{FileAnalysisRecord, NewFileAnalysis, NewFileHash};
 use ss_db::{Db, DbError};
+
+use crate::risk_service::RiskService;
 use ss_file_analyzer::{AnalysisLimits, AnalyzeError, FileAnalysisReport, analyze_path};
 use tokio::sync::Semaphore;
 
@@ -40,6 +42,7 @@ pub fn canonical_path(path: &Path) -> String {
 /// Analysis service: bounded concurrency + persistence of reports.
 pub struct AnalysisService {
     db: Arc<Db>,
+    risk: Arc<RiskService>,
     limits: AnalysisLimits,
     semaphore: Arc<Semaphore>,
 }
@@ -47,8 +50,10 @@ pub struct AnalysisService {
 impl AnalysisService {
     pub fn new(db: Arc<Db>, limits: AnalysisLimits, concurrency: usize) -> Self {
         let concurrency = concurrency.max(1);
+        let risk = Arc::new(RiskService::new(Arc::clone(&db)));
         Self {
             db,
+            risk,
             limits,
             semaphore: Arc::new(Semaphore::new(concurrency)),
         }
@@ -56,6 +61,10 @@ impl AnalysisService {
 
     pub fn limits(&self) -> &AnalysisLimits {
         &self.limits
+    }
+
+    pub fn risk(&self) -> &Arc<RiskService> {
+        &self.risk
     }
 
     /// Analyses `path` (subject to the concurrency limit) and persists the
@@ -70,14 +79,25 @@ impl AnalysisService {
             Ok(Err(e)) => return Err(e),
             Err(e) => return Err(AnalyzeError::Io(e.into())),
         };
-        if let Err(e) = self.persist(path, &report) {
-            tracing::error!(error = %e, "analysis result could not be persisted");
+        match self.persist(path, &report) {
+            Ok(Some(stored)) => {
+                if let Err(e) = self.risk.assess_and_store(&stored) {
+                    tracing::error!(error = %e, "risk assessment could not be stored");
+                }
+            }
+            Ok(None) => {}
+            Err(e) => tracing::error!(error = %e, "analysis result could not be persisted"),
         }
         Ok(report)
     }
 
-    /// Persists a report for a path that already exists on disk.
-    pub fn persist(&self, path: &Path, report: &FileAnalysisReport) -> Result<(), DbError> {
+    /// Persists a report for a path that already exists on disk; returns the
+    /// stored analysis row when one was created.
+    pub fn persist(
+        &self,
+        path: &Path,
+        report: &FileAnalysisReport,
+    ) -> Result<Option<FileAnalysisRecord>, DbError> {
         let canonical = canonical_path(path);
         let upsert = self
             .db
@@ -86,6 +106,7 @@ impl AnalysisService {
         self.db
             .record_observation(file_id, "analyzed", "file-analyzer", None)?;
 
+        let mut stored = None;
         if report.status == "analyzed" {
             let mut hash_id = None;
             if let Some(hashes) = &report.hashes {
@@ -118,7 +139,8 @@ impl AnalysisService {
                 status: "analyzed",
                 duration_ms: Some(report.duration_ms),
             };
-            self.db.insert_file_analysis(&analysis)?;
+            let analysis_id = self.db.insert_file_analysis(&analysis)?;
+            stored = self.db.get_file_analysis(analysis_id)?;
         }
 
         let summary = format!("Dosya analiz edildi: {}", report.file_name);
@@ -134,7 +156,7 @@ impl AnalysisService {
             }),
         );
         self.db.insert_file_event(file_id, &event)?;
-        Ok(())
+        Ok(stored)
     }
 }
 

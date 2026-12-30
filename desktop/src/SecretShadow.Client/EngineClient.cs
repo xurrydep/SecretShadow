@@ -302,6 +302,55 @@ public sealed class EngineClient : IAsyncDisposable
         return ReadPayload<FileAnalysisPage>(response, IpcProtocol.Commands.ListFileAnalyses);
     }
 
+    /// <summary>Sends <c>get_risk_summary</c> and returns aggregate risk counters.</summary>
+    public async Task<RiskSummary> GetRiskSummaryAsync(CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync(
+            new EngineRequest { Command = IpcProtocol.Commands.GetRiskSummary },
+            cancellationToken).ConfigureAwait(false);
+        return ReadPayload<RiskSummary>(response, IpcProtocol.Commands.GetRiskSummary);
+    }
+
+    /// <summary>Sends <c>get_file_risk</c> and returns the latest stored assessment.</summary>
+    public async Task<RiskAssessment> GetFileRiskAsync(
+        GetFileRiskRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var payload = JsonSerializer.SerializeToElement(request, IpcJson.Options);
+        var response = await SendAsync(
+            new EngineRequest { Command = IpcProtocol.Commands.GetFileRisk, Payload = payload },
+            cancellationToken).ConfigureAwait(false);
+        return ReadPayload<RiskAssessment>(response, IpcProtocol.Commands.GetFileRisk);
+    }
+
+    /// <summary>Sends <c>list_risk_assessments</c> and returns one page of assessments.</summary>
+    public async Task<RiskAssessmentPage> ListRiskAssessmentsAsync(
+        RiskPageRequest? request = null,
+        CancellationToken cancellationToken = default)
+    {
+        JsonElement? payload = request is null
+            ? null
+            : JsonSerializer.SerializeToElement(request, IpcJson.Options);
+        var response = await SendAsync(
+            new EngineRequest { Command = IpcProtocol.Commands.ListRiskAssessments, Payload = payload },
+            cancellationToken).ConfigureAwait(false);
+        return ReadPayload<RiskAssessmentPage>(response, IpcProtocol.Commands.ListRiskAssessments);
+    }
+
+    /// <summary>Sends <c>list_correlation_cases</c> and returns one page of cases.</summary>
+    public async Task<CorrelationCasePage> ListCorrelationCasesAsync(
+        RiskPageRequest? request = null,
+        CancellationToken cancellationToken = default)
+    {
+        JsonElement? payload = request is null
+            ? null
+            : JsonSerializer.SerializeToElement(request, IpcJson.Options);
+        var response = await SendAsync(
+            new EngineRequest { Command = IpcProtocol.Commands.ListCorrelationCases, Payload = payload },
+            cancellationToken).ConfigureAwait(false);
+        return ReadPayload<CorrelationCasePage>(response, IpcProtocol.Commands.ListCorrelationCases);
+    }
+
     /// <summary>Closes the connection and fails any pending requests.</summary>
     public async ValueTask DisposeAsync()
     {

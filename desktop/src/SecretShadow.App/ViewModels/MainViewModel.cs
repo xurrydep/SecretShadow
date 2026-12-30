@@ -17,9 +17,20 @@ public sealed class EventRow
     public string Summary { get; init; } = "";
 }
 
+/// <summary>Display row for one explainable risk assessment.</summary>
+public sealed class RiskRow
+{
+    public string Time { get; init; } = "";
+    public string FileName { get; init; } = "";
+    public string Score { get; init; } = "";
+    public string Level { get; init; } = "";
+    public string Rationale { get; init; } = "";
+    public string ToolTip { get; init; } = "";
+}
+
 /// <summary>
-/// Stage 2 UI shell view model: connects to the engine pipe, shows engine
-/// status and the newest events. Full dashboard/views arrive in Stage 7.
+/// Engine shell view model: connects to the engine pipe and shows engine
+/// status, explainable risk assessments, correlation counts and recent events.
 /// </summary>
 public sealed class MainViewModel : ObservableObject, IAsyncDisposable
 {
@@ -43,6 +54,11 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
     private string _databaseSize = "—";
     private string _serviceState = "Kontrol ediliyor…";
     private string _eventsSummary = "Henüz veri yok.";
+    private string _riskAverage = "—";
+    private string _riskMax = "—";
+    private string _assessmentCount = "—";
+    private string _caseCount = "—";
+    private string _riskSummaryText = "Henüz risk verisi yok.";
     private string _errorMessage = "";
 
     public MainViewModel(string? pipeOverride = null, string serviceName = "SecretShadowEngine")
@@ -55,6 +71,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
     }
 
     public ObservableCollection<EventRow> Events { get; } = [];
+    public ObservableCollection<RiskRow> RiskRows { get; } = [];
 
     public bool IsBusy
     {
@@ -142,6 +159,36 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
         private set => SetProperty(ref _eventsSummary, value);
     }
 
+    public string RiskAverage
+    {
+        get => _riskAverage;
+        private set => SetProperty(ref _riskAverage, value);
+    }
+
+    public string RiskMax
+    {
+        get => _riskMax;
+        private set => SetProperty(ref _riskMax, value);
+    }
+
+    public string AssessmentCount
+    {
+        get => _assessmentCount;
+        private set => SetProperty(ref _assessmentCount, value);
+    }
+
+    public string CaseCount
+    {
+        get => _caseCount;
+        private set => SetProperty(ref _caseCount, value);
+    }
+
+    public string RiskSummaryText
+    {
+        get => _riskSummaryText;
+        private set => SetProperty(ref _riskSummaryText, value);
+    }
+
     public string ErrorMessage
     {
         get => _errorMessage;
@@ -172,6 +219,19 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
 
                 var page = await _client!.ListEventsAsync(new ListEventsRequest { Limit = 25 }).ConfigureAwait(true);
                 ApplyEvents(page);
+
+                try
+                {
+                    var risk = await _client.GetRiskSummaryAsync().ConfigureAwait(true);
+                    var assessments = await _client
+                        .ListRiskAssessmentsAsync(new RiskPageRequest { Limit = 15 })
+                        .ConfigureAwait(true);
+                    ApplyRisk(risk, assessments);
+                }
+                catch (EngineRemoteException)
+                {
+                    ApplyRiskUnavailable();
+                }
 
                 IsConnected = true;
                 ConnectionText = "Bağlı";
@@ -255,6 +315,45 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
             : $"Toplam {page.Total} olay — en yeni {page.Items.Count} tanesi gösteriliyor.";
     }
 
+    private void ApplyRisk(RiskSummary summary, RiskAssessmentPage page)
+    {
+        RiskAverage = $"{summary.AvgScore:0.#}/100";
+        RiskMax = $"{summary.MaxScore}/100";
+        AssessmentCount = summary.AssessmentCount.ToString("N0", CultureInfo.InvariantCulture);
+        CaseCount = summary.CaseCount.ToString("N0", CultureInfo.InvariantCulture);
+        RiskSummaryText = summary.AssessmentCount == 0
+            ? "Henüz risk değerlendirmesi yok."
+            : $"{summary.AssessmentCount} değerlendirme, {summary.CaseCount} korelasyon vakası, " +
+              $"{summary.HighRiskCases} yüksek riskli vaka — en yeni {page.Items.Count} değerlendirme listeleniyor.";
+
+        RiskRows.Clear();
+        foreach (var item in page.Items)
+        {
+            var factors = string.Join(
+                Environment.NewLine,
+                item.Factors.Select(f => $"{f.Title} (+{f.Points}): {f.Explanation}"));
+            RiskRows.Add(new RiskRow
+            {
+                Time = FormatTimestamp(item.AssessedAt),
+                FileName = item.FileName,
+                Score = $"{item.Score}/100",
+                Level = item.Level,
+                Rationale = item.Rationale,
+                ToolTip = string.IsNullOrWhiteSpace(factors) ? item.Rationale : factors,
+            });
+        }
+    }
+
+    private void ApplyRiskUnavailable()
+    {
+        RiskAverage = "—";
+        RiskMax = "—";
+        AssessmentCount = "—";
+        CaseCount = "—";
+        RiskSummaryText = "Bu motor sürümü risk komutlarını desteklemiyor.";
+        RiskRows.Clear();
+    }
+
     private void ApplyDisconnected()
     {
         IsConnected = false;
@@ -269,6 +368,8 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
         DatabaseSize = "—";
         Events.Clear();
         EventsSummary = "Motor bağlı değil.";
+        ApplyRiskUnavailable();
+        RiskSummaryText = "Motor bağlı değil.";
     }
 
     private void UpdateServiceState()

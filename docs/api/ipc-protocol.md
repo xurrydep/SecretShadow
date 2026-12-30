@@ -321,9 +321,76 @@ Kaydedilmiş analizleri en yeniden eskiye sayfalar. Bilinmeyen alanlar `invalid_
 Yanıt gövdesi: `{total, limit, offset, items}`; her öğe
 `{analysisId, fileId, canonicalPath, fileName, sizeBytes?, realType?, extension?, supportLevel?, status, maxSeverity, findingCount, analyzedAt}`.
 
+### 3.7 `get_risk_summary`
+
+Açıklanabilir risk motorunun toplu sayaçları. Gövde yoktur.
+
+Yanıt gövdesi:
+
+```json
+{
+  "assessmentCount": 2,
+  "avgScore": 41.5,
+  "maxScore": 83,
+  "levelCounts": {"info": 0, "low": 0, "medium": 1, "high": 1, "critical": 0},
+  "caseCount": 1,
+  "highRiskCases": 1
+}
+```
+
+| Alan | Tip | Açıklama |
+| --- | --- | --- |
+| `assessmentCount` | sayı | Kaydedilmiş risk değerlendirmesi sayısı |
+| `avgScore` | sayı | Ortalama risk puanı (0–100) |
+| `maxScore` | sayı | En yüksek risk puanı |
+| `levelCounts` | nesne | `info`, `low`, `medium`, `high`, `critical` başına değerlendirme sayısı |
+| `caseCount` | sayı | Kaydedilmiş korelasyon vakası sayısı |
+| `highRiskCases` | sayı | Puanı ≥ 50 olan vaka sayısı |
+
+### 3.8 `get_file_risk`
+
+Bir dosyanın en son kaydedilmiş risk değerlendirmesini `analysisId` veya kanonik
+`path` ile döndürür. Kayıt yoksa `not_found`; ikisi de yoksa `invalid_request`.
+
+İstek:
+
+```json
+{"v":1,"id":"r1","command":"get_file_risk","payload":{"path":"C:\\Users\\exsel\\Downloads\\fatura.pdf.exe"}}
+```
+
+Yanıt gövdesi (`RiskAssessment`):
+`assessmentId`, `analysisId`, `fileId`, `canonicalPath`, `fileName`, `assessedAt`,
+`score` (0–100), `level` (`info`…`critical`), `factors`
+(`[{ruleId, title, explanation, points, evidence?}]`), `rationale`, `caseBonus`.
+
+Puan katkılarının tamamı kararlı `ruleId` ve Türkçe açıklama ile döner; puan bir
+kötü amaçlı yazılım hükmü değildir.
+
+### 3.9 `list_risk_assessments`
+
+Risk değerlendirmelerini en yeniden eskiye sayfalar.
+
+| Alan | Tip | Varsayılan | Kural |
+| --- | --- | --- | --- |
+| `limit` | sayı | 50 | `0` → 50; üst sınır 200 |
+| `offset` | sayı | 0 | Üst sınır 1.000.000 |
+| `minScore` | sayı | yok | 0–100; bu ve üzeri puan |
+
+Yanıt gövdesi: `{total, limit, offset, items}`; her öğe `RiskAssessment` şeklindedir.
+
+### 3.10 `list_correlation_cases`
+
+Korelasyon vakalarını en yüksek risk puanından başlayarak sayfalar. İstek gövdesi
+`list_risk_assessments` ile aynıdır (`minScore` vakanın `totalRiskScore` değerine uygulanır).
+
+Yanıt gövdesi: `{total, limit, offset, items}`; her öğe:
+`{caseId, canonicalPath, fileName, firstSeenAt, lastSeenAt, eventCount, analysisCount,
+riskBonus, totalRiskScore, ruleIds, findings}` (`findings` öğeleri
+`{ruleId, severity, title, explanation, evidence?}`).
+
 ## 4. Sunucudan İstemciye Olaylar (Ayrılmış)
 
-Protokol, sunucunun istemciye istek dışı olay itmesine izin verir. Aşama 3 motoru **hiçbir
+Protokol, sunucunun istemciye istek dışı olay itmesine izin verir. Aşama 4 motoru **hiçbir
 push mesajı göndermez** (dosya izleyici olayları veritabanına `file` kategorisiyle yazılır;
 istemci bunları `list_events` ile okur); .NET istemcisi bu zarfı tanır ve `EventReceived`
 olayına iletir.
@@ -380,7 +447,12 @@ akış eklendiğinde `event` adları ve `topic` değerleri bu belgede tanımlana
 | `analyze_path` | `EngineClient.AnalyzePathAsync(AnalyzePathRequest)` → `FileAnalysisReport` |
 | `get_file_analysis` | `EngineClient.GetFileAnalysisAsync(GetFileAnalysisRequest)` → `FileAnalysisRecord` |
 | `list_file_analyses` | `EngineClient.ListFileAnalysesAsync(ListFileAnalysesRequest)` → `FileAnalysisPage` |
+| `get_risk_summary` | `EngineClient.GetRiskSummaryAsync()` → `RiskSummary` |
+| `get_file_risk` | `EngineClient.GetFileRiskAsync(GetFileRiskRequest)` → `RiskAssessment` |
+| `list_risk_assessments` | `EngineClient.ListRiskAssessmentsAsync(RiskPageRequest)` → `RiskAssessmentPage` |
+| `list_correlation_cases` | `EngineClient.ListCorrelationCasesAsync(RiskPageRequest)` → `CorrelationCasePage` |
 | Bulgu / karma / imza | `Finding`, `FileHashes`, `SignatureInfo`, `FileHashRecord`, `StoredSignature` |
+| Risk / korelasyon | `RiskFactor`, `CorrelationFinding`, `RiskAssessment`, `CorrelationCase` |
 | Bağlantı kopması | `EngineConnectionException` |
 | Protokol ihlali | `EngineProtocolException` |
 | Zaman aşımı | `EngineRequestTimeoutException` |

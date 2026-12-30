@@ -24,6 +24,10 @@ public static class IpcProtocol
         public const string AnalyzePath = "analyze_path";
         public const string GetFileAnalysis = "get_file_analysis";
         public const string ListFileAnalyses = "list_file_analyses";
+        public const string GetRiskSummary = "get_risk_summary";
+        public const string GetFileRisk = "get_file_risk";
+        public const string ListRiskAssessments = "list_risk_assessments";
+        public const string ListCorrelationCases = "list_correlation_cases";
     }
 
     /// <summary>Stable error codes returned in <c>error.code</c>.</summary>

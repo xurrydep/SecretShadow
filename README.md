@@ -6,13 +6,12 @@ Windows 10/11 için gerçek zamanlı güvenlik ve tehdit analizi platformu. Moto
 yazılmış bir Windows servisi, masaüstü arayüzü C#/.NET (WPF) ile yazılmış bir istemcidir;
 ikisi arasındaki iletişim yerel Named Pipe üzerinden JSON Lines protokolü ile yapılır.
 
-> **Durum: Aşama 3 — Dosya Analiz Motoru tamamlandı.**
-> Motor iskeleti, IPC, SQLite, günlükleme, yapılandırma, Windows servisi barındırma,
-> .NET istemci kütüphanesi ve WPF kabuğunun üzerine statik dosya analizi ve olay
-> güdümlü dosya izleme eklendi: sihirli bayt tanıma, PE/senaryo/belge/arşiv inceleme,
-> çevrimdışı Authenticode imza kontrolü, karma/entropi, SQLite dosya deposu ve üç yeni
-> IPC komutu. Korelasyon, risk motoru, karantina ve tam arayüz sonraki aşamalarda
-> eklenecektir. Ayrıntılar: [Aşama 3 mimari notu](docs/architecture/stage3-file-analysis.md).
+> **Durum: Aşama 4 — Korelasyon ve Açıklanabilir Risk Motoru tamamlandı.**
+> Statik dosya analizi ve olay güdümlü izlemenin üzerine zamansal/klasör bazlı
+> korelasyon, sınırlı ve açıklanabilir risk puanlaması (kararlı kural kimlikleri ve
+> Türkçe gerekçeler), genişletilmiş SQLite deposu (şema v3), dört yeni IPC komutu ve
+> WPF'te risk görünümü eklendi. Karantina, süreç izleme ve tam tehdit arayüzü
+> sonraki aşamalarda eklenecektir. Ayrıntılar: [Aşama 4 mimari notu](docs/architecture/stage4-correlation-risk.md).
 
 ## Gereksinimler
 
@@ -51,6 +50,8 @@ SecretShadow/
 │       ├── ss_archive/           ZIP/TAR/GZIP envanteri (ayıştırma yapmadan)
 │       ├── ss_file_analyzer/     analiz hattı ve sınırlı kaynak denetimi
 │       ├── ss_file_monitor/      notify tabanlı, debounce'lu dosya izleyici
+│       ├── ss_correlation/       zamansal/klasör bazlı açıklanabilir korelasyon
+│       ├── ss_risk/              sınırlı, açıklanabilir risk puanlaması
 │       └── ss_service/           secretshadow-engine ikilisi, komut işleyici, servis/console
 ├── desktop/                      .NET çözümü (SecretShadow.slnx)
 │   ├── src/
@@ -66,6 +67,7 @@ SecretShadow/
 ├── docs/
 │   ├── architecture/stage2-infrastructure.md
 │   ├── architecture/stage3-file-analysis.md
+│   ├── architecture/stage4-correlation-risk.md
 │   └── api/ipc-protocol.md
 ├── .editorconfig
 ├── .gitignore
@@ -214,7 +216,7 @@ Bilinmeyen alanlar reddedilir; aralık dışı değerler motoru başlatmaz.
 Öncelik: komut satırı (`--data-dir`, `--config`, `--pipe`) → ortam değişkenleri
 (`SECRETSHADOW_DATA_DIR`, `SECRETSHADOW_LOG`) → `config.json` → varsayılanlar.
 
-## Güvenlik Varsayılanları (Aşama 3)
+## Güvenlik Varsayılanları (Aşama 4)
 
 - Boru yereldir: `PIPE_REJECT_REMOTE_CLIENTS` açıktır ve DACL `D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;IU)`
   şeklindedir; ağ oturumları `IU` grubunda değildir. Boş veya DACL'siz SDDL reddedilir.
@@ -234,11 +236,14 @@ Bilinmeyen alanlar reddedilir; aralık dışı değerler motoru başlatmaz.
   arşivler ve gzip yükleri bellek içinde sıkı sınırlarla incelenir.
 - Ham dosya içeriği veya gizli değerler veritabanına yazılmaz; `file_analysis` yalnızca
   meta veri, karma, bulgu ve sınırlı kanıt özeti tutar.
+- Risk puanı (0–100) kural tabanlı, deterministik ve açıklanabilir; kötü amaçlı yazılım hükmü veya
+  otomatik müdahale değildir. Her puan katkısı `ruleId` ve Türkçe gerekçe ile döner.
 
 ## Dokümantasyon
 
 - [Aşama 2 — Temel Altyapı Mimarisi](docs/architecture/stage2-infrastructure.md)
 - [Aşama 3 — Dosya Analiz Motoru](docs/architecture/stage3-file-analysis.md)
+- [Aşama 4 — Korelasyon ve Risk Motoru](docs/architecture/stage4-correlation-risk.md)
 - [IPC Protokolü v1](docs/api/ipc-protocol.md)
 
 ## Aşama Durumu
@@ -247,5 +252,6 @@ Bilinmeyen alanlar reddedilir; aralık dışı değerler motoru başlatmaz.
 | --- | --- | --- |
 | 1 | Fizibilite ve mimari | Tamamlandı |
 | 2 | Temel altyapı | Tamamlandı |
-| 3 | Dosya izleme ve statik dosya analiz motoru (bu depo) | Tamamlandı |
-| 4+ | Korelasyon, risk motoru, tam arayüz, sertleştirme | Başlanmadı |
+| 3 | Dosya izleme ve statik dosya analiz motoru | Tamamlandı |
+| 4 | Korelasyon, açıklanabilir risk ve WPF risk görünümü (bu depo) | Tamamlandı |
+| 5+ | Süreç/oturum izleme, tam arayüz, sertleştirme | Başlanmadı |

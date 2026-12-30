@@ -269,3 +269,103 @@ public sealed class FileAnalysisPage
     public int Offset { get; init; }
     public List<FileAnalysisSummary> Items { get; init; } = [];
 }
+
+// ---------------------------------------------------------------------------
+// Stage 4 correlation and explainable risk DTOs
+// ---------------------------------------------------------------------------
+
+/// <summary>Payload of the <c>get_file_risk</c> command.</summary>
+public sealed class GetFileRiskRequest
+{
+    public long? AnalysisId { get; init; }
+    public string? Path { get; init; }
+}
+
+/// <summary>Payload of <c>list_risk_assessments</c> and <c>list_correlation_cases</c>.</summary>
+public sealed class RiskPageRequest
+{
+    public int? Limit { get; init; }
+    public int? Offset { get; init; }
+    public byte? MinScore { get; init; }
+}
+
+/// <summary>One explainable contribution to a risk score.</summary>
+public sealed class RiskFactor
+{
+    public string RuleId { get; init; } = "";
+    public string Title { get; init; } = "";
+    public string Explanation { get; init; } = "";
+    public byte Points { get; init; }
+    public string? Evidence { get; init; }
+}
+
+/// <summary>One explainable correlation indicator inside a case.</summary>
+public sealed class CorrelationFinding
+{
+    public string RuleId { get; init; } = "";
+    public string Severity { get; init; } = "";
+    public string Title { get; init; } = "";
+    public string Explanation { get; init; } = "";
+    public string? Evidence { get; init; }
+}
+
+/// <summary>A stored, explainable risk assessment (get_file_risk response).</summary>
+public sealed class RiskAssessment
+{
+    public long AssessmentId { get; init; }
+    public long AnalysisId { get; init; }
+    public long FileId { get; init; }
+    public string CanonicalPath { get; init; } = "";
+    public string FileName { get; init; } = "";
+    public string AssessedAt { get; init; } = "";
+    public byte Score { get; init; }
+    public string Level { get; init; } = "";
+    public List<RiskFactor> Factors { get; init; } = [];
+    public string Rationale { get; init; } = "";
+    public byte CaseBonus { get; init; }
+}
+
+/// <summary>A stored correlation case.</summary>
+public sealed class CorrelationCase
+{
+    public string CaseId { get; init; } = "";
+    public string CanonicalPath { get; init; } = "";
+    public string FileName { get; init; } = "";
+    public string FirstSeenAt { get; init; } = "";
+    public string LastSeenAt { get; init; } = "";
+    public int EventCount { get; init; }
+    public int AnalysisCount { get; init; }
+    public byte RiskBonus { get; init; }
+    public byte TotalRiskScore { get; init; }
+    public List<string> RuleIds { get; init; } = [];
+    public List<CorrelationFinding> Findings { get; init; } = [];
+}
+
+/// <summary>Aggregate risk counters (get_risk_summary response).</summary>
+public sealed class RiskSummary
+{
+    public long AssessmentCount { get; init; }
+    public double AvgScore { get; init; }
+    public byte MaxScore { get; init; }
+    public Dictionary<string, long> LevelCounts { get; init; } = [];
+    public long CaseCount { get; init; }
+    public long HighRiskCases { get; init; }
+}
+
+/// <summary>Paginated risk assessments (list_risk_assessments response).</summary>
+public sealed class RiskAssessmentPage
+{
+    public long Total { get; init; }
+    public int Limit { get; init; }
+    public int Offset { get; init; }
+    public List<RiskAssessment> Items { get; init; } = [];
+}
+
+/// <summary>Paginated correlation cases (list_correlation_cases response).</summary>
+public sealed class CorrelationCasePage
+{
+    public long Total { get; init; }
+    public int Limit { get; init; }
+    public int Offset { get; init; }
+    public List<CorrelationCase> Items { get; init; } = [];
+}

@@ -130,6 +130,7 @@ pub async fn run_engine(
         Arc::clone(&db),
         Arc::clone(&stats),
         Arc::clone(&analysis),
+        Arc::clone(analysis.risk()),
         pipe_name.clone(),
         mode,
         ENGINE_VERSION,

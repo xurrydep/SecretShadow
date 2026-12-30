@@ -21,6 +21,8 @@ ss_db.workspace = true
 ss_ipc.workspace = true
 ss_file_analyzer.workspace = true
 ss_file_monitor.workspace = true
+ss_correlation.workspace = true
+ss_risk.workspace = true
 
 serde.workspace = true
 serde_json.workspace = true
