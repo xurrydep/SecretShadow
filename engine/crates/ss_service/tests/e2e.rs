@@ -445,6 +445,59 @@ async fn engine_serves_file_analysis_commands() {
     .await;
     assert_eq!(cases_no_payload["ok"], true);
 
+    // Stage 6: quarantine (move), list, restore.
+    let quarantine_target = dir.path().join("to_quarantine.txt");
+    std::fs::write(&quarantine_target, b"quarantine me").unwrap();
+    let q_path = quarantine_target.to_string_lossy().to_string();
+
+    let q_list0 = request(
+        &mut reader,
+        &mut write_client,
+        json!({"v": PROTOCOL_VERSION, "id": "q0", "command": "list_quarantine"}),
+    )
+    .await;
+    assert_eq!(q_list0["ok"], true);
+    assert_eq!(q_list0["payload"]["total"], 0);
+
+    let q_do = request(
+        &mut reader,
+        &mut write_client,
+        json!({"v": PROTOCOL_VERSION, "id": "q1", "command": "quarantine_file", "payload": {"path": q_path, "reason": "e2e_test"}}),
+    )
+    .await;
+    assert_eq!(q_do["ok"], true);
+    assert_eq!(q_do["payload"]["reason"], "e2e_test");
+    assert!(!quarantine_target.exists());
+    let qid = q_do["payload"]["qId"].as_i64().unwrap();
+
+    let q_list1 = request(
+        &mut reader,
+        &mut write_client,
+        json!({"v": PROTOCOL_VERSION, "id": "q2", "command": "list_quarantine", "payload": {"limit": 10}}),
+    )
+    .await;
+    assert_eq!(q_list1["ok"], true);
+    assert_eq!(q_list1["payload"]["total"], 1);
+
+    let q_restore = request(
+        &mut reader,
+        &mut write_client,
+        json!({"v": PROTOCOL_VERSION, "id": "q3", "command": "restore_quarantine", "payload": {"quarantineId": qid}}),
+    )
+    .await;
+    assert_eq!(q_restore["ok"], true);
+    assert!(q_restore["payload"]["restoredAt"].as_str().is_some());
+    assert!(quarantine_target.exists());
+
+    let q_bad = request(
+        &mut reader,
+        &mut write_client,
+        json!({"v": PROTOCOL_VERSION, "id": "q4", "command": "quarantine_file", "payload": {"path": "relative.txt"}}),
+    )
+    .await;
+    assert_eq!(q_bad["ok"], false);
+    assert_eq!(q_bad["error"]["code"], "invalid_request");
+
     // Shutdown.
     shutdown_tx.send(true).unwrap();
     tokio::time::timeout(Duration::from_secs(10), handle)

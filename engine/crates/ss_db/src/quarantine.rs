@@ -99,6 +99,33 @@ fn unique_target(base: &Path, file_name: &str) -> PathBuf {
     }
     out
 }
+fn move_file_cross_volume(src: &Path, dst: &Path) -> Result<()> {
+    match std::fs::rename(src, dst) {
+        Ok(()) => Ok(()),
+        Err(rename_err) => {
+            // Cross-volume moves fail with rename; fallback to copy+verify+remove.
+            std::fs::copy(src, dst).map_err(|e| {
+                DbError::Data(format!("move failed (rename: {rename_err}; copy: {e})"))
+            })?;
+            let src_meta = std::fs::metadata(src)?;
+            let dst_meta = std::fs::metadata(dst)?;
+            if src_meta.len() != dst_meta.len() {
+                let _ = std::fs::remove_file(dst);
+                return Err(DbError::Data(
+                    "move failed: copied size mismatch; source preserved".to_string(),
+                ));
+            }
+            std::fs::remove_file(src).map_err(|e| {
+                // Copy exists but source could not be removed; remove copy to avoid orphan/duplicate.
+                let _ = std::fs::remove_file(dst);
+                DbError::Data(format!(
+                    "file copied to quarantine but original could not be removed (copy rolled back): {e}"
+                ))
+            })?;
+            Ok(())
+        }
+    }
+}
 
 impl Db {
     /// Quarantine base directory: `<data_dir>\quarantine`.
@@ -140,7 +167,8 @@ impl Db {
             hash_file(Path::new(path), None, false).map_err(|e| DbError::Data(e.to_string()))?;
         let file_hash_sha256 = hashes.sha256.clone();
         let integrity_hash = hashes.sha256.clone();
-        std::fs::rename(path, &target).map_err(DbError::Io)?;
+        // Move (not copy): the original path disappears.
+        move_file_cross_volume(Path::new(path), &target)?;
         let now = now_rfc3339();
         let target_str = target.to_string_lossy().to_string();
         let insert = (|| {
@@ -207,7 +235,7 @@ impl Db {
                 src.display()
             )));
         }
-        std::fs::rename(&src, &target)?;
+        move_file_cross_volume(&src, &target)?;
         let now = now_rfc3339();
         let conn = self.lock()?;
         conn.execute(

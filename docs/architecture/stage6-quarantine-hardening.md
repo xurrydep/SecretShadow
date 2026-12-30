@@ -1,4 +1,4 @@
-﻿# Aşama 6 — Karantina, Risk Uyarıları ve Sertleştirme
+# Aşama 6 — Karantina, Risk Uyarıları ve Sertleştirme
 
 ## Kapsam
 
@@ -44,4 +44,5 @@ konumundan kaldırıp motorun veri dizini altındaki `quarantine/` klasörüne
 - Karantina dizini motor veri dizini altındadır; disk dolu/izin/cross-volume taşıma
   durumları işletim sistemi hatası olarak döner.
 - "Tüm tehditleri otomatik karantinaya al" yoktur; seçim kullanıcıdadır.
+- quarantine_* komutları ADMIN_COMMANDS yükseltme kapısında değil; karar: Named Pipe DACL + sıkı yol/doğrulama + açık UI onayı. Daha sıkı politika (yalnızca elevated) istenirse ADMIN_COMMANDS listesine eklenebilir.
 - Servis/SCM yönetimi ve yönetici yükseltme akışı bu aşamada yoktur.
